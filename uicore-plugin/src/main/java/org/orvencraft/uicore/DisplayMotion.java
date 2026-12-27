@@ -14,7 +14,7 @@ final class DisplayMotion {
       void run(Display display, long ticks, Runnable step);
    }
 
-   private static final String STAGED_TAG = "uicore_staged", PRESSED_TAG = "uicore_pressed";
+   private static final String STAGED_TAG = "uicore_staged", PRESSED_TAG = "uicore_pressed", LEAVING_TAG = "uicore_leaving";
    /** The client has to draw a new display once before it can interpolate from there. */
    private static final int SPAWN_TICKS = 2, PRESS_TICKS = 1, RELEASE_TICKS = 2;
    /** Opacity is a byte that the client interpolates as a signed number, so a fade must not run across 127 and 128. */
@@ -46,7 +46,7 @@ final class DisplayMotion {
          this.fadeInText(text, motion);
          return;
       }
-      this.later.run(display, SPAWN_TICKS, () -> {
+      this.unlessLeaving(display, SPAWN_TICKS, () -> {
          interpolate(display, motion.duration());
          this.resize(display, 1 / motion.scale());
          if (display instanceof TextDisplay panel && panel.removeScoreboardTag(STAGED_TAG)) panel.setBackgroundColor(background.get());
@@ -55,18 +55,24 @@ final class DisplayMotion {
 
    private void fadeInText(TextDisplay text, AppearanceMotion motion) {
       int firstHalf = Math.max(1, motion.duration() / 2);
-      this.later.run(text, SPAWN_TICKS, () -> {
+      this.unlessLeaving(text, SPAWN_TICKS, () -> {
          interpolate(text, firstHalf);
          this.resize(text, 1 / motion.scale());
          text.setTextOpacity(BELOW_HALF);
       });
-      this.later.run(text, SPAWN_TICKS + firstHalf, () -> {
+      this.unlessLeaving(text, SPAWN_TICKS + firstHalf, () -> {
          interpolate(text, 0);
          text.setTextOpacity(ABOVE_HALF);
       });
-      this.later.run(text, SPAWN_TICKS + firstHalf + 1, () -> {
+      this.unlessLeaving(text, SPAWN_TICKS + firstHalf + 1, () -> {
          interpolate(text, Math.max(1, motion.duration() - firstHalf));
          text.setTextOpacity(OPAQUE);
+      });
+   }
+
+   private void unlessLeaving(Display display, long ticks, Runnable step) {
+      this.later.run(display, ticks, () -> {
+         if (!display.getScoreboardTags().contains(LEAVING_TAG)) step.run();
       });
    }
 
@@ -82,6 +88,7 @@ final class DisplayMotion {
    }
 
    void exit(Display display, AppearanceMotion motion, Runnable end) {
+      display.addScoreboardTag(LEAVING_TAG);
       interpolate(display, motion.duration());
       this.resize(display, motion.scale());
       if (motion.fade() && display instanceof TextDisplay text) {

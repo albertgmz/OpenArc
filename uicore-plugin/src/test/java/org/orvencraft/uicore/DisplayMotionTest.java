@@ -125,6 +125,31 @@ class DisplayMotionTest {
    }
 
    @Test
+   void aTextThatLeavesWhileItEntersDoesNotAppearAgain() {
+      TextDisplay text = text();
+      AppearanceMotion appearance = new AppearanceMotion(0.9F, true, 6);
+      motion.stage(text, appearance);
+      motion.enter(text, appearance, () -> BLUE);
+      runTo(3);
+      motion.exit(text, new AppearanceMotion(0.9F, true, 3), () -> { });
+      Vector3f leaving = new Vector3f(text.getTransformation().getScale());
+      runTo(20);
+      assertEquals("128", opacity());
+      assertVector(leaving, text.getTransformation().getScale());
+   }
+
+   @Test
+   void aPanelThatLeavesBeforeItEntersStaysInvisible() {
+      TextDisplay panel = panel();
+      AppearanceMotion appearance = new AppearanceMotion(0.9F, true, 4);
+      motion.stage(panel, appearance);
+      motion.enter(panel, appearance, () -> BLUE);
+      motion.exit(panel, new AppearanceMotion(0.9F, true, 3), () -> { });
+      runTo(20);
+      assertEquals(0, panel.getBackgroundColor().getAlpha());
+   }
+
+   @Test
    void aTextFadesOutTowardsTheSameSideOfTheByte() {
       TextDisplay text = text();
       motion.exit(text, new AppearanceMotion(1, true, 3), () -> { });
