@@ -38,7 +38,7 @@ public class Commands implements TabExecutor {
 
       return switch (args[0].toLowerCase()) {
          case "run" -> runMenu(sender, args);
-         case "stop", "close" -> closeMenu(sender);
+         case "stop", "close" -> closeMenu(sender, args);
          case "reload" -> reload(sender);
          case "debug" -> {
             if (!sender.hasPermission("uicore.debug")) noPermission(sender);
@@ -81,37 +81,37 @@ public class Commands implements TabExecutor {
          return true;
       }
 
-      Player target;
-      if (args.length >= 3) {
-         target = Bukkit.getPlayerExact(args[2]);
-      } else if (sender instanceof Player player) {
-         target = player;
-      } else {
-         sender.sendMessage("Usage from console: /uicore run <menu> <player>");
-         return true;
-      }
-
-      if (target == null || !target.isOnline()) {
-         sender.sendMessage(UIcorePlugin.plugin.getLangMessage("player.not_found", "&c[UIcore] Player not found."));
-         return true;
-      }
-
-      UIcorePlugin.plugin.setupCursor(target, args[1]);
+      Player target = targetPlayer(sender, args, 2, "/uicore run <menu> <player>");
+      if (target != null) UIcorePlugin.plugin.setupCursor(target, args[1]);
       return true;
    }
 
-   private boolean closeMenu(CommandSender sender) {
-      if (!(sender instanceof Player player)) {
-         playerOnly(sender);
-         return true;
+   /** The player named at the index, or the sender when there is no name; null once the sender knows what is wrong. */
+   private static Player targetPlayer(CommandSender sender, String[] args, int index, String consoleUsage) {
+      if (args.length <= index) {
+         if (sender instanceof Player player) return player;
+         sender.sendMessage("Usage from console: " + consoleUsage);
+         return null;
       }
+
+      Player target = Bukkit.getPlayerExact(args[index]);
+      if (target == null || !target.isOnline()) {
+         sender.sendMessage(UIcorePlugin.plugin.getLangMessage("player.not_found", "&c[UIcore] Player not found."));
+         return null;
+      }
+      return target;
+   }
+
+   private boolean closeMenu(CommandSender sender, String[] args) {
       if (!sender.hasPermission("uicore.stop") && !sender.hasPermission("uicore.close")) {
          noPermission(sender);
          return true;
       }
 
-      USER_INPUT_DATA.remove(player.getUniqueId());
-      UIcorePlugin.plugin.stopCursor(player, true);
+      Player target = targetPlayer(sender, args, 1, "/uicore stop <player>");
+      if (target == null) return true;
+      USER_INPUT_DATA.remove(target.getUniqueId());
+      UIcorePlugin.plugin.stopCursor(target, true);
       return true;
    }
 
@@ -479,6 +479,7 @@ public class Commands implements TabExecutor {
       }
       if (args.length == 2) {
          if ("run".equalsIgnoreCase(args[0])) choices.addAll(UIcorePlugin.sectionManager.keySet());
+         if (List.of("stop", "close").contains(args[0].toLowerCase())) for (Player player : Bukkit.getOnlinePlayers()) choices.add(player.getName());
          if ("items".equalsIgnoreCase(args[0])) choices.addAll(UIcorePlugin.itemDisplayManager.getAllItemIds());
          if ("text".equalsIgnoreCase(args[0])) choices.add("open");
          if ("npc".equalsIgnoreCase(args[0])) Collections.addAll(choices, "toggle", "enable", "disable", "status", "reload", "rotate", "help");
