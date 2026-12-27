@@ -134,7 +134,7 @@ class DisplayMotionTest {
       motion.exit(text, new AppearanceMotion(0.9F, true, 3), () -> { });
       Vector3f leaving = new Vector3f(text.getTransformation().getScale());
       runTo(20);
-      assertEquals("128", opacity());
+      assertEquals("26", opacity(), "from below half, 128 is only reached through opaque");
       assertVector(leaving, text.getTransformation().getScale());
    }
 

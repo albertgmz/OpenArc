@@ -93,7 +93,7 @@ final class DisplayMotion {
       this.resize(display, motion.scale());
       if (motion.fade() && display instanceof TextDisplay text) {
          if (isPanel(text)) text.setBackgroundColor(text.getBackgroundColor().setAlpha(0));
-         else text.setTextOpacity(ABOVE_HALF);
+         else text.setTextOpacity(text.getTextOpacity() >= 0 ? FAINT : ABOVE_HALF);
       }
       this.later.run(display, motion.duration(), end);
    }
