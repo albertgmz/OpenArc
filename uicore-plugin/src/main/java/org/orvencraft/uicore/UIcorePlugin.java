@@ -79,6 +79,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -240,6 +241,8 @@ public class UIcorePlugin extends JavaPlugin {
    private final Set<String> activeSlotTransitions = ConcurrentHashMap.newKeySet();
    private final Map<UUID, Map<String, DynamicElementPositionState>> dynamicElementPositions = new ConcurrentHashMap<>();
    private final Map<UUID, Long> playerMenuTicks = new ConcurrentHashMap<>();
+   private final Map<UUID, Map<String, Double>> panelLayers = new ConcurrentHashMap<>();
+   private static double cameraEyeHeight = 0.765;
    private final Map<UUID, space.arim.morepaperlib.scheduling.ScheduledTask> menuTickTasks = new ConcurrentHashMap<>();
    private final Map<UUID, MenuSession> menuSessions = new ConcurrentHashMap<>();
    private org.orvencraft.uicore.session.MenuVisibilityManager menuVisibility;
@@ -511,7 +514,7 @@ public class UIcorePlugin extends JavaPlugin {
       Map<String, MenuLayout> layouts = getLayoutsForPlayer(player, getCurrentPlayerMenu(player), section);
       Map<String, Location> positions = new HashMap<>();
       for (MenuLayout layout : layouts.values()) {
-         var position = getCurrentLayoutPosition(player, getCurrentPlayerMenu(player), layout);
+         var position = fromEye(getCurrentLayoutPosition(player, getCurrentPlayerMenu(player), layout), menuEye(player, section), panelLayer(player, layout));
          positions.put(layout.key, layout.isWorldAnchored() ? new Location(world, position.x(), position.y(), position.z())
             : frame.localToWorld(world, position.x() + view.menuOriginOffset.getX(), position.y() + view.menuOriginOffset.getY(), position.z() + view.menuOriginOffset.getZ()));
       }
@@ -2255,6 +2258,7 @@ public class UIcorePlugin extends JavaPlugin {
       space.arim.morepaperlib.scheduling.ScheduledTask task = this.menuTickTasks.remove(playerId);
       if (task != null) task.cancel();
       this.playerMenuTicks.remove(playerId);
+      this.panelLayers.remove(playerId);
    }
 
    public void onDisable() {
@@ -2308,7 +2312,7 @@ public class UIcorePlugin extends JavaPlugin {
       this.avatarProfileCache.clear();
       this.avatarProfileLoads.clear();
       this.menuTickTasks.values().forEach(space.arim.morepaperlib.scheduling.ScheduledTask::cancel);
-      this.menuTickTasks.clear(); this.playerMenuTicks.clear();
+      this.menuTickTasks.clear(); this.playerMenuTicks.clear(); this.panelLayers.clear();
       this.menuOpenedAtTicks.clear();
       this.dynamicElementPositions.clear();
       this.getLogger().info("====================================");
@@ -2709,10 +2713,11 @@ public class UIcorePlugin extends JavaPlugin {
                            this.playerDisplays.put(var1, var17x);
                            this.playerMenuItemDisplays.put(var1, menuItemDisplays);
 
+                            this.updatePanelLayers(var1, var2, var15, visibleLayouts);
                             for (MenuLayout var19 : visibleLayouts.values()) {
                                if (var19.interaction().group()) continue;
                                DynamicPositionSpec.Position layoutPosition = this.resolveLayoutPositionForSpawn(var1, var2, var19);
-                               Location var21 = this.toLayoutWorldLocation(var15, var19, layoutPosition);
+                               Location var21 = this.toViewerLocation(var1, var15, var19, layoutPosition);
                                if (var21 == null) {
                                   continue;
                                }
@@ -2759,6 +2764,7 @@ public class UIcorePlugin extends JavaPlugin {
                                  );
                               }
                               MenuDisplayStyle.applyText(var22, var19, var19.resolveBackgroundColor(var1, false));
+                              this.scaleMenuDisplay(var22, (float)this.panelLayer(var1, var19));
                                this.showMenuDisplay(var1, var22, var19);
                                this.applyMenuTextFloatingAnimation(var1, var22, var19);
                            }
@@ -3117,6 +3123,7 @@ public class UIcorePlugin extends JavaPlugin {
       var2.setCollidable(false);
       var2.setSilent(true);
       viewer.showEntity(this, var2);
+      cameraEyeHeight = var2.getEyeHeight();
       return var2;
    }
 
@@ -3351,8 +3358,10 @@ public class UIcorePlugin extends JavaPlugin {
       }
 
       DynamicPositionSpec.Position position = this.resolveLayoutPosition(player, menuKey, layout, layouts);
-      Location location = this.toLayoutWorldLocation(section, layout, position);
-      float zoom = menuZoomFactor(menuZooms.get(player.getUniqueId()), layout, layouts);
+      if (layout.isPanelLayout() && !this.panelLayers.getOrDefault(player.getUniqueId(), Map.of()).containsKey(layout.panelOwner().key))
+         this.updatePanelLayers(player, menuKey, section, layouts);
+      Location location = this.toViewerLocation(player, section, layout, position);
+      float zoom = this.displayScale(player, layout, layouts);
       if (location == null) {
          return false;
       }
@@ -4320,14 +4329,17 @@ public class UIcorePlugin extends JavaPlugin {
       }
       Map<String, MenuLayout> layouts = getLayoutsForPlayer(player, menuKey, section);
       CutsceneView view = cutsceneViews.get(player.getUniqueId());
+      Set<String> relayered = this.updatePanelLayers(player, menuKey, section, layouts);
       for (MenuLayout layout : layouts.values()) {
          if (layout.interaction().group()) continue;
          MenuLayout owner = layout.panelOwner();
-         boolean moving = owner.getDynamicPositionSpec().isDynamic() || !layout.interaction().parent().isEmpty()
+         boolean changedLayer = relayered.contains(owner.key);
+         if (changedLayer) this.rescaleElement(player, menuKey, layout, this.displayScale(player, layout, layouts));
+         boolean moving = changedLayer || owner.getDynamicPositionSpec().isDynamic() || !layout.interaction().parent().isEmpty()
             || hasDraggedPosition(player, owner.key);
          if (!moving) continue;
          if (view != null) { view.dirty = true; continue; }
-         Location location = toLayoutWorldLocation(section, layout, resolveLayoutPosition(player, menuKey, layout, layouts));
+         Location location = toViewerLocation(player, section, layout, resolveLayoutPosition(player, menuKey, layout, layouts));
          if (location != null && Bukkit.isOwnedByCurrentRegion(location)) {
             prepareDynamicLayoutMovement(player, menuKey, layout.key);
             moveLayoutEntities(player, menuKey, layout.key, location);
@@ -4383,6 +4395,60 @@ public class UIcorePlugin extends JavaPlugin {
          return result;
       } catch (NumberFormatException exception) {
          throw new IllegalArgumentException("'" + reference + "' did not resolve to a finite number");
+      }
+   }
+
+   /** Where a viewer's element is drawn, which for a panel may be farther along the camera ray than it was declared. */
+   private Location toViewerLocation(Player player, Section section, MenuLayout layout, DynamicPositionSpec.Position position) {
+      if (position == null) return null;
+      return this.toLayoutWorldLocation(section, layout, fromEye(position, this.menuEye(player, section), this.panelLayer(player, layout)));
+   }
+
+   private static DynamicPositionSpec.Position fromEye(DynamicPositionSpec.Position position, DynamicPositionSpec.Position eye, double factor) {
+      return factor == 1 ? position : new DynamicPositionSpec.Position(eye.x() + (position.x() - eye.x()) * factor,
+         eye.y() + (position.y() - eye.y()) * factor, eye.z() + (position.z() - eye.z()) * factor);
+   }
+
+   /** The client camera in menu coordinates. It sits at the eyes of the camera entity. */
+   private DynamicPositionSpec.Position menuEye(Player player, Section section) {
+      CutsceneView view = this.cutsceneViews.get(player.getUniqueId());
+      if (view != null) return new DynamicPositionSpec.Position(-view.menuOriginOffset.getX(), -view.menuOriginOffset.getY(), -view.menuOriginOffset.getZ());
+      double height = section.cameraViewpointCoordinates ? 0 : cameraEyeHeight, pitch = Math.toRadians(section.pitch);
+      return new DynamicPositionSpec.Position(0, height * Math.cos(pitch), -height * Math.sin(pitch));
+   }
+
+   private double panelLayer(Player player, MenuLayout layout) {
+      return this.panelLayers.getOrDefault(player.getUniqueId(), Map.of()).getOrDefault(layout.panelOwner().key, 1.0);
+   }
+
+   private float displayScale(Player player, MenuLayout layout, Map<String, MenuLayout> layouts) {
+      return (float)(menuZoomFactor(this.menuZooms.get(player.getUniqueId()), layout, layouts) * this.panelLayer(player, layout));
+   }
+
+   /** Returns the panels whose layer is new or has changed. */
+   private Set<String> updatePanelLayers(Player player, String menuKey, Section section, Map<String, MenuLayout> layouts) {
+      DynamicPositionSpec.Position eye = this.menuEye(player, section);
+      List<PanelLayers.Rect> rects = new ArrayList<>();
+      for (MenuLayout layout : layouts.values()) {
+         if (!layout.isPanelLayout() || layout.isWorldAnchored()) continue;
+         var position = this.resolveLayoutPosition(player, menuKey, layout, layouts);
+         double zoom = menuZoomFactor(this.menuZooms.get(player.getUniqueId()), layout, layouts);
+         var style = layout.getPanelStyle();
+         rects.add(new PanelLayers.Rect(layout.panelOwner().key, position.x() - eye.x() + style.offsetX() * zoom,
+            position.y() - eye.y() + style.offsetY() * zoom, position.z() - eye.z(), style.width() * zoom, style.height() * zoom));
+      }
+      Map<String, Double> layers = PanelLayers.factors(rects);
+      Map<String, Double> previous = this.panelLayers.put(player.getUniqueId(), layers);
+      Set<String> changed = new HashSet<>(layers.keySet());
+      if (previous != null) changed.removeIf(key -> layers.get(key).equals(previous.get(key)));
+      return changed;
+   }
+
+   private void rescaleElement(Player player, String menuKey, MenuLayout layout, float scale) {
+      for (TextDisplay display : this.getTextDisplaysByKeys(player, menuKey, layout.key)) {
+         org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, display, () -> {
+            if (display.isValid()) this.scaleMenuDisplay(display, scale);
+         });
       }
    }
 
@@ -4543,10 +4609,12 @@ public class UIcorePlugin extends JavaPlugin {
             Vector var11 = new Vector(-var10.getZ(), 0.0, var10.getX()).normalize();
             Vector var12 = var10.getCrossProduct(var11).multiply(-1);
 
-            for (MenuLayout var14 : this.getLayoutsForPlayer(var1, var2, var25).values()) {
+            Map<String, MenuLayout> visibleLayouts = this.getLayoutsForPlayer(var1, var2, var25);
+            this.updatePanelLayers(var1, var2, var25, visibleLayouts);
+            for (MenuLayout var14 : visibleLayouts.values()) {
                if (var14.interaction().group()) continue;
                DynamicPositionSpec.Position layoutPosition = this.resolveLayoutPositionForSpawn(var1, var2, var14);
-                Location var16 = this.toLayoutWorldLocation(var25, var14, layoutPosition);
+                Location var16 = this.toViewerLocation(var1, var25, var14, layoutPosition);
                 if (var16 == null || !Bukkit.isOwnedByCurrentRegion(var16)) {
                    continue;
                }
@@ -4588,6 +4656,7 @@ public class UIcorePlugin extends JavaPlugin {
                   );
                }
                MenuDisplayStyle.applyText(var17, var14, var14.resolveBackgroundColor(var1, false));
+               this.scaleMenuDisplay(var17, (float)this.panelLayer(var1, var14));
                 this.showMenuDisplay(var1, var17, var14);
                 this.applyMenuTextFloatingAnimation(var1, var17, var14);
             }
