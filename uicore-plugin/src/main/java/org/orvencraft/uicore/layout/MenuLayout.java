@@ -1458,11 +1458,13 @@ public class MenuLayout {
             } else {
                if (this.stop) {
                   UIcorePlugin.foliaLib.scheduling().entitySpecificScheduler(var1).runDelayed(var2x -> {
-                      boolean var3x = this.teleportBool && this.teleportOriginal;
+                      // A player who never moved goes on looking where they looked before the menu.
+                      boolean stays = UIcorePlugin.plugin.keepsPlayerInPlace(var1) && (this.teleportOriginal || !this.teleportBool);
+                      boolean var3x = stays || this.teleportBool && this.teleportOriginal;
                    if (UIcorePlugin.plugin.isMenuSessionCurrent(var1, sessionGeneration)) {
                       UIcorePlugin.plugin.stopCursorAsync(var1, var3x).whenComplete((restored, failure) -> {
                          if (failure != null || !Boolean.TRUE.equals(restored)) return;
-                         if (this.teleportBool) this.teleport(var1, () -> this.runStopCommand(var1));
+                         if (this.teleportBool && !stays) this.teleport(var1, () -> this.runStopCommand(var1));
                          else var1.getScheduler().execute(UIcorePlugin.plugin, () -> this.runStopCommand(var1), null, 0L);
                       });
                    }

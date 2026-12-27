@@ -376,6 +376,7 @@ public class UIcorePlugin extends JavaPlugin {
             if (cursorItem != null) ids.add(cursorItem.getEntityId());
             clientView.beginFrames(ids);
          }
+         showCursor(player, definition.policy().cursor());
          for (TextDisplay display : playerDisplays.getOrDefault(player, List.of())) if (Bukkit.isOwnedByCurrentRegion(display)) {
             if (display.getCustomName() != null) view.names.put(display, display.getCustomName());
             view.hitboxes.put(display, TextDisplayHitBox.snapshot(display));
@@ -437,7 +438,28 @@ public class UIcorePlugin extends JavaPlugin {
          if (clientView != null) clientView.settle();
          if (view != null && chunkLoaderManager != null) chunkLoaderManager.releaseRoute(view.lease);
          if (closeMenu) stopCursor(player, true);
+         else showCursor(player, true);
       }
+   }
+
+   /** The client view keeps the displays it knows on screen, so it has to learn about the change too. */
+   private void showCursor(Player player, boolean visible) {
+      Display cursor = this.playerItemDisplays.get(player);
+      if (cursor == null) return;
+      MenuClientView clientView = this.menuClientViews.get(player.getUniqueId());
+      if (visible) {
+         if (clientView != null) clientView.track(cursor.getEntityId());
+         player.showEntity(this, cursor);
+      } else {
+         player.hideEntity(this, cursor);
+         if (clientView != null) clientView.forget(cursor.getEntityId());
+      }
+   }
+
+   /** True while the open menu leaves the player where they were. */
+   public boolean keepsPlayerInPlace(Player player) {
+      Section section = this.getRuntimeSection(player, this.getCurrentPlayerMenu(player));
+      return section != null && section.keepsPlayerInPlace();
    }
 
    private static void addRouteChunks(Set<Long> chunks, double x, double z, double radius) {
@@ -1422,7 +1444,7 @@ public class UIcorePlugin extends JavaPlugin {
       this.clearMenuTextAnimationTasks(player);
       this.clearMenuItemAnimationTasks(player);
       playingSound.remove(player.getName());
-      player.stopAllSounds();
+      MenuMusic.stop(player, soundName);
    }
 
    private void releasePlayerFromMenuCamera(Player player, MenuViewSnapshot snapshot) {
@@ -2717,19 +2739,18 @@ public class UIcorePlugin extends JavaPlugin {
 
                            this.currentPlayerMenus.put(var1, var2);
                            playingSound.add(var1.getName());
-                           var1.stopAllSounds();
+                           if (MenuMusic.isSet(soundName)) var1.stopAllSounds();
                            final long soundGeneration = this.getMenuSessionGeneration(var1);
                            if (soundLoop) {
                               foliaLib.scheduling().entitySpecificScheduler(var1).runAtFixedRate(var1xx -> {
                                  if (!this.isMenuSessionCurrent(var1, soundGeneration) || !playingSound.contains(var1.getName())) {
                                     var1xx.cancel();
                                  } else {
-                                    var1.stopAllSounds();
-                                    var1.playSound(var1.getLocation(), soundName, soundVolume, soundPitch);
+                                    MenuMusic.play(var1, soundName, soundVolume, soundPitch);
                                  }
                               }, null, 1L, (long)(20 * soundRate));
                            } else {
-                              var1.playSound(var1.getLocation(), soundName, soundVolume, soundPitch);
+                              MenuMusic.play(var1, soundName, soundVolume, soundPitch);
                            }
 
                            Location var6x = new Location(var16, var15.cameraX, var15.cameraY, var15.cameraZ, var15.yaw, var15.pitch);
@@ -2840,6 +2861,7 @@ public class UIcorePlugin extends JavaPlugin {
                            Display var29 = cursorText.isBlank() ? this.spawnCursorItemDisplay(var1, var15x) : this.spawnTextCursor(var1, var15x);
                            this.scaleMenuDisplay(var29, (float)var15.viewScale);
                            this.playerItemDisplays.put(var1, var29);
+                           if (var15.cutsceneAutoStart && cutsceneManager != null && cutsceneManager.hidesCursor(var15.cutsceneId)) this.showCursor(var1, false);
                            this.resetCameraEdgePan(var1);
                            Pig var30 = this.spawnPlayerLocStand(var1, var6x);
                            var30.setRotation(var15.yaw, var15.pitch);
@@ -3004,7 +3026,7 @@ public class UIcorePlugin extends JavaPlugin {
          if (this.hoverEnlargeManager != null) this.closeSessionStep(() -> this.hoverEnlargeManager.cleanupPlayer(player));
          this.closeSessionStep(() -> NPCModule.onMenuClose(player));
          this.closeSessionStep(() -> playingSound.remove(player.getName()));
-         this.closeSessionStep(() -> player.stopAllSounds());
+         this.closeSessionStep(() -> MenuMusic.stop(player, soundName));
          this.closeSessionStep(() -> this.sendCameraPacket(player, player));
          this.closeSessionStep(() -> this.restoreBlocks(player));
          if (this.schematicPreviewManager != null) this.closeSessionStep(() -> this.schematicPreviewManager.clear(player));

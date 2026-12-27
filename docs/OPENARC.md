@@ -98,7 +98,7 @@ The client draws them, so the server only sends a few changes per element. A pan
 | --- | --- |
 | `entrance-animation.scale` | Size at the start, from `0.05` to `5`. |
 | `entrance-animation.fade` | `true` to fade in. |
-| `exit-animation` | `{ scale, fade, duration }` when the menu closes. `duration` is `1` to `20` ticks, `3` by default. Changing pages does not play it. |
+| `exit-animation` | `{ scale, fade, duration }` when the menu closes. `duration` is `1` to `20` ticks, `3` by default. Changing pages does not play it, and it is only seen when the view does not move on closing: with `type: player`, `anchor: eyes`, and no cutscene. |
 | `pressed-style.scale` | Size right after a click, for `pressed-style.duration` ticks. |
 | `hover-style.transition` | `{ type: smooth, duration: 3 }` also blends `hover-color` and `hover-border-color`. |
 
@@ -121,8 +121,14 @@ cursor-item:
 
 The upper-left corner of the glyph is the click point. The offsets are font pixels, right and up. The default fits a glyph 8 pixels wide with ascent 7; for width `W` and ascent `A` use `offset-x: (W - 8) / 2` and `offset-y: 7 - A`. `hover-cursor` only changes item cursors.
 
-New installations use `max-x: 3`, `max-y: 3`, and a `movement-range` that reaches the edges of a 16:9 screen with a field of view of 70, for menus with `anchor: eyes` and a cursor plane 2.5 blocks away (`distance` plus `cursor-item.z-offset`). An existing `config.yml` keeps its values.
+New installations use `max-x: 3`, `max-y: 3`, and a `movement-range` that reaches the edges of a 16:9 screen with a field of view of 70, for menus with `anchor: eyes` and a cursor plane 2.5 blocks away (`distance` plus `cursor-item.z-offset`). An existing `config.yml` keeps its values. A player who opens a menu while looking almost straight up or down cannot reach the edge on that side, because the client stops turning at 90 degrees.
 
 ## Commands
 
-`/uicore stop [player]` closes the menu of another player and works from the console. It needs `uicore.stop` or `uicore.close`.
+`/uicore stop [player]` closes the menu of another player and works from the console. Closing the menu of someone else needs `uicore.stop`.
+
+## Messages, sound, and cutscenes
+
+- An empty `messages.command_blocked` in `config.yml` blocks commands during a menu without writing anything.
+- Closing a menu stops only the music in `sound.name`. With an empty name the menu plays and stops nothing.
+- A cutscene with `policy.cursor: false` shows no cursor until it ends.

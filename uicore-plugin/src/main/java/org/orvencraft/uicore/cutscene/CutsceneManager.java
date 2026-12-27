@@ -40,6 +40,7 @@ public final class CutsceneManager implements CutsceneService {
    public void replaceDefinitions(Map<String, CutsceneDefinition> definitions) { this.definitions = Map.copyOf(definitions); }
    public Map<String, CutsceneDefinition> definitions() { return this.definitions; }
    public Optional<CutsceneDefinition> definition(String id) { return id == null ? Optional.empty() : Optional.ofNullable(this.definitions.get(id)); }
+   public boolean hidesCursor(String id) { return definition(id).map(scene -> !scene.policy().cursor()).orElse(false); }
    @Override public Set<String> ids() { return this.definitions.keySet(); }
 
    @Override public CutsceneStartResult start(Player player, String id) {
