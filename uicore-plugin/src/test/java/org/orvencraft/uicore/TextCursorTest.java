@@ -38,10 +38,10 @@ class TextCursorTest {
 
    @Test
    void cursorShowsItsTextWithoutBackgroundAtFullBrightness() {
-      MenuDisplayStyle.applyCursorText(display(), "<font:auralia:cursor>A</font>", new Vector3f(1), 0, 0);
+      MenuDisplayStyle.applyCursorText(display(), "<font:example:cursor>A</font>", new Vector3f(1), 0, 0);
       TextComponent text = (TextComponent)((Component)applied.get("text")).compact();
       assertEquals("A", text.content());
-      assertEquals(Key.key("auralia:cursor"), text.font());
+      assertEquals(Key.key("example:cursor"), text.font());
       assertEquals(Color.fromARGB(0), applied.get("setBackgroundColor"));
       assertEquals(new Display.Brightness(15, 15), applied.get("setBrightness"));
       assertEquals(false, applied.get("setShadowed"));
