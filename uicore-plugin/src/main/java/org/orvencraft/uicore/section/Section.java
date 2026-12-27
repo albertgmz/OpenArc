@@ -13,6 +13,8 @@ import org.bukkit.Location;
 import org.bukkit.util.Vector;
 
 public class Section {
+   /** The client receives the angles of its camera as 256ths of a turn. */
+   private static final float CAMERA_ANGLE_STEP = 360F / 256;
    public String key;
    public final List<String> autoCommands;
    public final List<Long> autoCommandDelays;
@@ -158,6 +160,17 @@ public class Section {
       String cacheKey = slotId + "\u0000" + templateId;
       if (snapshot != definition) return slot.materialize(menuId, templateId, template, this.world);
       return this.materializedSlots.computeIfAbsent(cacheKey, ignored -> slot.materialize(menuId, templateId, template, this.world));
+   }
+
+   /** A menu that faces an angle which its camera can take, so that it stays centred on the screen. */
+   public Section alignedToCamera() {
+      float cameraYaw = Math.round(this.yaw / CAMERA_ANGLE_STEP) * CAMERA_ANGLE_STEP;
+      float cameraPitch = Math.round(this.pitch / CAMERA_ANGLE_STEP) * CAMERA_ANGLE_STEP;
+      Section aligned = this.copyWithCamera(this.world, this.cameraX, this.cameraY, this.cameraZ, cameraYaw, cameraPitch);
+      // The cursor is measured from the player's own angles, so it takes up the difference.
+      aligned.playerYawOffset += cameraYaw - this.yaw;
+      aligned.playerPitchOffset += cameraPitch - this.pitch;
+      return aligned;
    }
 
    public Section copyWithCamera(String world, double cameraX, double cameraY, double cameraZ, float yaw, float pitch) {

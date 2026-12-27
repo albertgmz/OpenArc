@@ -2520,7 +2520,7 @@ public class UIcorePlugin extends JavaPlugin {
           if (var3.permission != null && !var3.permission.isBlank() && !var1.hasPermission(var3.permission)) return;
           if (!this.canOpenMenu(var1, var2)) return;
           Location relativeAnchor = playerLocations.getOrDefault(var1, var1.getLocation());
-          Section var4 = org.orvencraft.uicore.section.PlayerLocationOverride.apply(var1, var3, relativeAnchor.clone().add(0, eyeLift(var1, var3), 0));
+          Section var4 = org.orvencraft.uicore.section.PlayerLocationOverride.apply(var1, var3, relativeAnchor.clone().add(0, eyeLift(var1, var3), 0)).alignedToCamera();
           if (cutsceneManager != null) {
              cutsceneManager.abort(var1, CutsceneAbortReason.MENU_CHANGED);
              releaseCutsceneView(var1);
