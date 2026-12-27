@@ -25,6 +25,16 @@ final class MenuDisplayStyle {
       display.setAlignment(layout.getTextAlignment());
    }
 
+   static void applyCursorText(TextDisplay display, String text, Vector3f scale, double offsetX, double offsetY) {
+      display.text(ColorParser.parse(text));
+      display.setDefaultBackground(false);
+      display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
+      display.setShadowed(false);
+      display.setBillboard(Display.Billboard.CENTER);
+      brighten(display, FULL_BRIGHTNESS);
+      display.setTransformation(TextDisplayGeometry.cursor(scale, offsetX, offsetY));
+   }
+
    static void applyText(TextDisplay display, MenuLayout layout, Color background) {
       brighten(display, layout.getBrightness());
       display.setBackgroundColor(background);

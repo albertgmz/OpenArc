@@ -163,7 +163,7 @@ public class UIcorePlugin extends JavaPlugin {
    public static UIcorePlugin plugin;
    public static Map<Player, ArmorStand> playerCursors = new ConcurrentHashMap<>();
    private final Map<Player, List<TextDisplay>> playerDisplays = new ConcurrentHashMap<>();
-   private final Map<Player, ItemDisplay> playerItemDisplays = new ConcurrentHashMap<>();
+   private final Map<Player, Display> playerItemDisplays = new ConcurrentHashMap<>();
    private final Map<Player, List<ItemDisplay>> playerMenuItemDisplays = new ConcurrentHashMap<>();
    private final Map<Player, List<ScheduledTask>> playerMenuTextAnimationTasks = new ConcurrentHashMap<>();
    private final Map<Player, List<ScheduledTask>> playerMenuItemAnimationTasks = new ConcurrentHashMap<>();
@@ -195,6 +195,9 @@ public class UIcorePlugin extends JavaPlugin {
    public static String joinRunSection;
    public static String cursorItem;
    public static int cursorModelData;
+   public static String cursorText = "";
+   public static double cursorOffsetX;
+   public static double cursorOffsetY;
    private static final Pattern INPUT_PLACEHOLDER_PATTERN = Pattern.compile("%(?:uicore_)?input_([A-Za-z0-9_.-]+)%|\\{(?:menu\\.)?input\\.([A-Za-z0-9_.-]+)\\}");
    private static final Pattern EXTENSION_DATA_PATTERN = Pattern.compile("\\{([a-z][a-z0-9_.-]*:[a-z][a-z0-9_.-]*)\\}");
    private static final Pattern SLOT_STATE_PLACEHOLDER_PATTERN = Pattern.compile("\\{state\\.([A-Za-z0-9_.-]+)\\}");
@@ -369,7 +372,7 @@ public class UIcorePlugin extends JavaPlugin {
             var ids = new ArrayList<Integer>();
             playerDisplays.getOrDefault(player, List.of()).forEach(display -> ids.add(display.getEntityId()));
             playerMenuItemDisplays.getOrDefault(player, List.of()).forEach(display -> ids.add(display.getEntityId()));
-            ItemDisplay cursorItem = playerItemDisplays.get(player);
+            Display cursorItem = playerItemDisplays.get(player);
             if (cursorItem != null) ids.add(cursorItem.getEntityId());
             clientView.beginFrames(ids);
          }
@@ -656,7 +659,7 @@ public class UIcorePlugin extends JavaPlugin {
       private final Pig playerSeat;
       private final ArmorStand cursorStand;
       private final List<TextDisplay> textDisplays;
-      private final ItemDisplay cursorDisplay;
+      private final Display cursorDisplay;
       private final List<ItemDisplay> menuItemDisplays;
 
       private MenuViewSnapshot(
@@ -664,7 +667,7 @@ public class UIcorePlugin extends JavaPlugin {
          Pig playerSeat,
          ArmorStand cursorStand,
          List<TextDisplay> textDisplays,
-         ItemDisplay cursorDisplay,
+         Display cursorDisplay,
          List<ItemDisplay> menuItemDisplays
       ) {
          this.cameraMount = cameraMount;
@@ -822,8 +825,9 @@ public class UIcorePlugin extends JavaPlugin {
       return this.extensionManager;
    }
 
+   /** Null while the cursor is drawn as text. */
    public ItemDisplay getCursorItemDisplay(Player player) {
-      return this.playerItemDisplays.get(player);
+      return this.playerItemDisplays.get(player) instanceof ItemDisplay item ? item : null;
    }
 
    public boolean getLayoutToggleState(Player player, String layoutKey) {
@@ -1621,7 +1625,7 @@ public class UIcorePlugin extends JavaPlugin {
    private void applyMenuPrivacy(Player player, Section section) {
       if (this.menuVisibility == null) return;
       this.menuVisibility.open(player, section.privacy);
-      ItemDisplay cursor = this.playerItemDisplays.get(player);
+      Display cursor = this.playerItemDisplays.get(player);
       if (cursor != null) org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, cursor, () -> {
          if (cursor.isValid()) this.configureMenuEntityVisibility(player, cursor);
       });
@@ -2433,6 +2437,9 @@ public class UIcorePlugin extends JavaPlugin {
       joinRunBool = this.getConfig().getBoolean("join-run.enabled", false);
       joinRunSection = this.getConfig().getString("join-run.menu", "test");
       cursorItem = Material.matchMaterial(this.getConfig().getString("cursor-item.material", "ARROW")).name();
+      cursorText = this.getConfig().getString("cursor-item.text", "");
+      cursorOffsetX = this.getConfig().getDouble("cursor-item.offset-x", 0.0);
+      cursorOffsetY = this.getConfig().getDouble("cursor-item.offset-y", 0.0);
       cursorScale = this.getConfig().getDouble("cursor-item.scale", 1.0);
       cursorSizeX = this.getConfig().getDouble("cursor-item.size.x", 1.0);
       cursorSizeY = this.getConfig().getDouble("cursor-item.size.y", 1.0);
@@ -2758,7 +2765,7 @@ public class UIcorePlugin extends JavaPlugin {
 
                            this.playerDisplays.put(var1, var17x);
                            this.playerMenuItemDisplays.put(var1, menuItemDisplays);
-                           ItemDisplay var29 = this.spawnCursorItemDisplay(var1, var15x);
+                           Display var29 = cursorText.isBlank() ? this.spawnCursorItemDisplay(var1, var15x) : this.spawnTextCursor(var1, var15x);
                            this.playerItemDisplays.put(var1, var29);
                            this.resetCameraEdgePan(var1);
                            Pig var30 = this.spawnPlayerLocStand(var1, var6x);
@@ -3126,6 +3133,17 @@ public class UIcorePlugin extends JavaPlugin {
       this.configureMenuEntityVisibility(var1, var13);
       var1.showEntity(this, var13);
       return var13;
+   }
+
+   private TextDisplay spawnTextCursor(Player player, Location location) {
+      TextDisplay display = this.tagMenuEntity((TextDisplay)location.getWorld().spawn(location, TextDisplay.class, created -> created.setVisibleByDefault(false)));
+      Vector3f scale = new Vector3f((float)(cursorScale * cursorSizeX), (float)(cursorScale * cursorSizeY), (float)(cursorScale * cursorSizeZ));
+      MenuDisplayStyle.applyCursorText(display, cursorText, scale, cursorOffsetX, cursorOffsetY);
+      display.setRotation(location.getYaw(), location.getPitch());
+      this.configureMenuEntityVisibility(player, display);
+      player.showEntity(this, display);
+      this.setTeleportDurationSafe(display, 2);
+      return display;
    }
 
    private ItemDisplay spawnCursorItemDisplay(Player var1, Location var2) {
@@ -3901,7 +3919,7 @@ public class UIcorePlugin extends JavaPlugin {
       if (var4 != null) {
          Section var30 = this.getRuntimeSection(var1, var4);
          ArmorStand var31 = playerCursors.get(var1);
-         ItemDisplay var7 = this.playerItemDisplays.get(var1);
+         Display var7 = this.playerItemDisplays.get(var1);
       Pig var8 = playerSit.get(var1);
          if (var31 != null && var7 != null && var8 != null) {
             Location var9 = var30.cameraViewpointCoordinates ? var8.getEyeLocation() : var8.getLocation();
@@ -4075,7 +4093,7 @@ public class UIcorePlugin extends JavaPlugin {
          if (Bukkit.isOwnedByCurrentRegion(target)) moveMenuEntity(cursorStand, target);
       }
 
-      ItemDisplay cursorDisplay = this.playerItemDisplays.get(player);
+      Display cursorDisplay = this.playerItemDisplays.get(player);
       if (cursorDisplay != null && cursorDisplay.isValid()) {
          Location target = cursorDisplay.getLocation().add(delta);
          if (Bukkit.isOwnedByCurrentRegion(target)) moveMenuEntity(cursorDisplay, target);

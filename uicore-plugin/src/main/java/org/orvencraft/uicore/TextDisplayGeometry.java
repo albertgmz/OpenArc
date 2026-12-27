@@ -14,6 +14,8 @@ final class TextDisplayGeometry {
    private static final float BACKGROUND_WIDTH = 5 * PIXEL;
    private static final float BACKGROUND_HEIGHT = 10 * PIXEL;
    private static final Vector3f BACKGROUND_CENTER = new Vector3f(0.5F * PIXEL, BACKGROUND_HEIGHT / 2, 0);
+   /** Upper-left corner of a regular glyph, 8 px wide with ascent 7. */
+   private static final Vector3f GLYPH_TIP = new Vector3f(-3.5F * PIXEL, 9 * PIXEL, 0);
 
    private TextDisplayGeometry() {
    }
@@ -30,6 +32,12 @@ final class TextDisplayGeometry {
    static Transformation resize(Transformation transform, float factor) {
       return new Transformation(new Vector3f(transform.getTranslation()).mul(factor), transform.getLeftRotation(),
          new Vector3f(transform.getScale()).mul(factor), transform.getRightRotation());
+   }
+
+   /** Puts the upper-left corner of the glyph on the origin; offsets are font pixels to the right and up. */
+   static Transformation cursor(Vector3f scale, double offsetX, double offsetY) {
+      Vector3f translation = new Vector3f((float)offsetX * PIXEL, (float)offsetY * PIXEL, 0).sub(GLYPH_TIP).mul(scale);
+      return new Transformation(translation, new Quaternionf(), new Vector3f(scale), new Quaternionf());
    }
 
    static Vector3f backgroundCenter(Transformation transform) {

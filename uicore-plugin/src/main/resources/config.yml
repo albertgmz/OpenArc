@@ -60,6 +60,13 @@ join-run:
 cursor-item:
   material: "ARROW"
   custom-model-data: 0
+  # MiniMessage text drawn as the cursor instead of the item, e.g. "<font:example:cursor>A</font>". Empty = item.
+  # The upper-left corner of the glyph marks the click point. hover-cursor only changes item cursors.
+  text: ""
+  # Moves the text in font pixels: positive X is right, positive Y is up.
+  # The default fits a glyph 8 px wide with ascent 7. For width W and ascent A use (W - 8) / 2 and 7 - A.
+  offset-x: 0
+  offset-y: 0
   scale: 0.5
   # Multiplies cursor movement from camera rotation.
   # Lower values move the cursor slower; higher values move it faster.
