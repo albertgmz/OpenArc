@@ -34,6 +34,7 @@ import org.orvencraft.uicore.api.event.MenuSwitchEvent;
 import org.orvencraft.uicore.extension.ExtensionManager;
 import org.orvencraft.uicore.extension.ComponentLayoutCache;
 import org.orvencraft.uicore.extension.builtin.BuiltInIntegrations;
+import org.orvencraft.uicore.layout.AppearanceMotion;
 import org.orvencraft.uicore.layout.MenuLayout;
 import org.orvencraft.uicore.layout.MenuZoom;
 import org.orvencraft.uicore.npc.NPCModule;
@@ -654,6 +655,9 @@ public class UIcorePlugin extends JavaPlugin {
    private Map<UUID, Map<String, String>> userInputData = new ConcurrentHashMap<>();
    private YamlConfiguration langConfig;
    private static final String MENU_ENTITY_TAG = "uicore_runtime";
+   private final DisplayMotion displayMotion = new DisplayMotion(
+      (display, ticks, step) -> foliaLib.scheduling().entitySpecificScheduler(display).runDelayed(() -> { if (display.isValid()) step.run(); }, null, ticks),
+      (displayId, ratio) -> { if (this.hoverEnlargeManager != null) this.hoverEnlargeManager.scaleHoverBaseline(displayId, ratio); });
 
    private static final class MenuViewSnapshot {
       private final Pig cameraMount;
@@ -1652,12 +1656,16 @@ public class UIcorePlugin extends JavaPlugin {
          return;
       }
       if (!stagedAtEntrance) moveMenuEntity(display, entranceLocation);
+      AppearanceMotion appearance = this.stageEntrance(display, layout);
 
       Map<Player, List<ScheduledTask>> tasks = display instanceof ItemDisplay ? this.playerMenuItemAnimationTasks : this.playerMenuTextAnimationTasks;
       ScheduledTask entrance = foliaLib.scheduling().entitySpecificScheduler(display).runDelayed(() -> {
          if (!player.isOnline() || !display.isValid()) return;
+         if (appearance.isVisible()) displayMotion.enter(display, appearance, () -> this.currentBackground(player, layout));
          int duration = layout.getEntranceAnimationDuration();
-         if (duration <= 0) {
+         if (layout.getEntranceAnimationDistance() == 0) {
+            this.showDisplayToPlayer(player, display);
+         } else if (duration <= 0) {
             moveMenuEntity(display, target);
             this.showDisplayToPlayer(player, display);
          } else if (!"linear".equals(layout.getEntranceAnimationEasing())) {
@@ -1672,6 +1680,52 @@ public class UIcorePlugin extends JavaPlugin {
          }
       }, null, Math.max(1L, layout.getEntranceAnimationDelay()));
       if (entrance != null) tasks.computeIfAbsent(player, ignored -> new CopyOnWriteArrayList<>()).add(entrance);
+   }
+
+   /** The invisible hitbox of an item keeps its size. */
+   private AppearanceMotion stageEntrance(Display display, MenuLayout layout) {
+      AppearanceMotion appearance = display instanceof ItemDisplay || !layout.isItemLayout() ? layout.getEntranceMotion() : AppearanceMotion.NONE;
+      if (appearance.isVisible()) displayMotion.stage(display, appearance);
+      return appearance;
+   }
+
+   private Color currentBackground(Player player, MenuLayout layout) {
+      return layout.resolveBackgroundColor(player, this.hoverEnlargeManager != null && this.hoverEnlargeManager.isCurrentHovered(player, layout.panelOwner()));
+   }
+
+   void pressElement(Player player, MenuLayout layout) {
+      String menuKey = this.getCurrentPlayerMenu(player);
+      List<Display> displays = new ArrayList<>(this.getTextDisplaysByKeys(player, menuKey, layout.key));
+      for (MenuLayout piece : layout.getPanelBorder()) displays.addAll(this.getTextDisplaysByKeys(player, menuKey, piece.key));
+      ItemDisplay item = this.findTrackedItemDisplay(player, menuKey, layout.key);
+      if (item != null) displays.add(item);
+      for (Display display : displays) {
+         org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, display, () -> {
+            if (display.isValid()) displayMotion.press(display, layout.getPressedScale(), layout.getPressedStyleDuration());
+         });
+      }
+   }
+
+   /** Elements with an exit animation outlive the closed menu for a few ticks; the player does not wait for them. */
+   private void playExitAnimations(Player player) {
+      if (!this.isEnabled() || !player.isOnline() || this.cutsceneViews.containsKey(player.getUniqueId())) return;
+      this.playExitAnimations(player, this.playerDisplays.get(player));
+      this.playExitAnimations(player, this.playerMenuItemDisplays.get(player));
+   }
+
+   private void playExitAnimations(Player player, List<? extends Display> displays) {
+      if (displays == null) return;
+      for (Display display : List.copyOf(displays)) {
+         AppearanceMotion exit = this.exitMotion(player, display);
+         if (exit.isVisible() && displays.remove(display)) displayMotion.exit(display, exit, () -> this.removeMenuEntity(display));
+      }
+   }
+
+   private AppearanceMotion exitMotion(Player player, Display display) {
+      if (!Bukkit.isOwnedByCurrentRegion(display) || !display.isValid() || display.getCustomName() == null) return AppearanceMotion.NONE;
+      String name = display.getCustomName();
+      MenuLayout layout = this.getLayoutForPlayer(player, name.endsWith(":item") ? name.substring(0, name.length() - 5) : name);
+      return layout == null ? AppearanceMotion.NONE : layout.getExitMotion();
    }
 
    private void showDisplayToPlayer(Player player, Display display) {
@@ -2943,6 +2997,7 @@ public class UIcorePlugin extends JavaPlugin {
       try {
          this.closeSessionStep(() -> this.clearMenuTextAnimationTasks(player));
          this.closeSessionStep(() -> this.clearMenuItemAnimationTasks(player));
+         this.closeSessionStep(() -> this.playExitAnimations(player));
          this.closeSessionStep(() -> this.cleanupMenuViewSnapshot(player, this.captureMenuView(player)));
          if (textDisplayManager != null) this.closeSessionStep(() -> textDisplayManager.clearPlayerDisplays(playerId));
          if (itemDisplayManager != null) this.closeSessionStep(() -> itemDisplayManager.hideItem(player));
@@ -3680,7 +3735,7 @@ public class UIcorePlugin extends JavaPlugin {
          if ((!layout.isTypewriterEnabled() || !textDisplayManager.getTypewriterEffect().isRunning(display)) && !Objects.equals(display.text(), rendered)) {
             display.text(rendered);
          }
-         if (!background.equals(display.getBackgroundColor())) display.setBackgroundColor(background);
+         if (!background.equals(display.getBackgroundColor())) DisplayMotion.recolor(display, background, 0);
          if (current != null) current.hitboxes.put(display, TextDisplayHitBox.snapshot(display));
       });
    }
@@ -4240,13 +4295,9 @@ public class UIcorePlugin extends JavaPlugin {
    private void scaleMenuDisplay(Display display, float scale) {
       float previous = appliedDisplayZoom(display);
       if (previous == scale) return;
-      float ratio = scale / previous;
-      Transformation transform = display.getTransformation();
-      display.setTransformation(new Transformation(new Vector3f(transform.getTranslation()).mul(ratio),
-         transform.getLeftRotation(), new Vector3f(transform.getScale()).mul(ratio), transform.getRightRotation()));
+      displayMotion.resize(display, scale / previous);
       if (scale == 1) display.getPersistentDataContainer().remove(DISPLAY_ZOOM);
       else display.getPersistentDataContainer().set(DISPLAY_ZOOM, PersistentDataType.FLOAT, scale);
-      if (hoverEnlargeManager != null) hoverEnlargeManager.scaleHoverBaseline(display.getUniqueId(), ratio);
    }
 
    private double dragMotionScale(Player player, MenuLayout target) {

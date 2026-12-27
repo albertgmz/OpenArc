@@ -222,12 +222,12 @@ public class HoverEnlargeManager {
 
    private void applyPanelColors(Player player, TextDisplay display, MenuLayout layout, boolean hovered) {
       Color background = layout.resolveBackgroundColor(player, hovered);
-      onEntity(display, () -> display.setBackgroundColor(background));
+      onEntity(display, () -> DisplayMotion.recolor(display, background, layout.getHoverRecolorTicks()));
       String menuKey = this.plugin.getCurrentPlayerMenu(player);
       for (MenuLayout piece : layout.getPanelBorder()) {
          Color line = piece.resolveBackgroundColor(player, hovered);
          for (TextDisplay border : this.plugin.getTextDisplaysByKeys(player, menuKey, piece.key)) {
-            onEntity(border, () -> border.setBackgroundColor(line));
+            onEntity(border, () -> DisplayMotion.recolor(border, line, layout.getHoverRecolorTicks()));
          }
       }
    }
@@ -291,6 +291,7 @@ public class HoverEnlargeManager {
    }
 
    public void applyPressedStyle(Player player, MenuLayout layout) {
+      if (player != null && layout != null && layout.getPressedScale() != 1) this.plugin.pressElement(player, layout);
       if (player != null && layout != null && layout.hasPressedStyle()) {
          String menuKey = this.plugin.getCurrentPlayerMenu(player);
          if (menuKey != null) {

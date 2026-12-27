@@ -32,7 +32,8 @@ import org.bukkit.entity.TextDisplay.TextAlignment;
 public class MenuLayout {
    public static final String BORDER_KEY = "#border-";
    private static final List<String> BORDER_INHERITED = List.of(
-      "parent", "position-space", "brightness", "entrance-animation", "open-animation", "floating-animation", "animation");
+      "parent", "position-space", "brightness", "entrance-animation", "open-animation", "exit-animation",
+      "floating-animation", "animation");
    public final String key;
    public String name;
    private final List<String> command;
@@ -94,6 +95,9 @@ public class MenuLayout {
    private TextStyleConfig toggleOffStyle = TextStyleConfig.empty();
    private TextStyleConfig toggleOnStyle = TextStyleConfig.empty();
    private int pressedStyleDuration = 3;
+   private float pressedScale = 1;
+   private AppearanceMotion entranceMotion = AppearanceMotion.NONE;
+   private AppearanceMotion exitMotion = AppearanceMotion.NONE;
    private boolean hoverCursorEnabled = false;
    private String hoverCursorMaterial = "";
    private int hoverCursorCustomModelData = 0;
@@ -606,6 +610,24 @@ public class MenuLayout {
       return !this.hoverStyle.isEmpty();
    }
 
+   public float getPressedScale() {
+      return this.pressedScale;
+   }
+
+   /** A floating animation sets the size of its text every tick, so it takes the place of this one. */
+   public AppearanceMotion getEntranceMotion() {
+      return this.floatingAnimationEnabled ? AppearanceMotion.NONE : this.entranceMotion;
+   }
+
+   public AppearanceMotion getExitMotion() {
+      return this.exitMotion;
+   }
+
+   /** Ticks that the colors of a panel take to change when it is hovered; 0 changes them at once. */
+   public int getHoverRecolorTicks() {
+      return this.hasSmoothHoverTransition() ? this.getHoverTransitionDuration() : 0;
+   }
+
    public boolean hasPressedStyle() {
       return !this.pressedStyle.isEmpty();
    }
@@ -824,6 +846,9 @@ public class MenuLayout {
       this.pressedStyle = TextStyleConfig.from(var1.getConfigurationSection("pressed-style"));
       if (var1.contains("pressed-style.duration")) {
          this.pressedStyleDuration = Math.max(1, var1.getInt("pressed-style.duration", 3));
+      }
+      if (var1.isConfigurationSection("pressed-style")) {
+         this.pressedScale = AppearanceMotion.scale(var1.getConfigurationSection("pressed-style"), this.fieldPath("pressed-style"));
       }
 
       ConfigurationSection permissionStyle = var1.getConfigurationSection("permission-style");
@@ -1079,11 +1104,13 @@ public class MenuLayout {
          this.entranceAnimationFrom = entranceFrom == null ? "top" : entranceFrom.trim().toLowerCase(java.util.Locale.ROOT);
          this.entranceAnimationDelay = Math.max(0L, entrance.getLong("delay", 0L));
          this.entranceAnimationDuration = Math.max(0, Math.min(59, entrance.getInt("duration", 10)));
-         this.entranceAnimationDistance = Math.max(0.0, entrance.getDouble("distance", 1.0));
+         this.entranceMotion = AppearanceMotion.from(entrance, this.fieldPath(entrance.getName()), this.entranceAnimationDuration);
+         this.entranceAnimationDistance = Math.max(0.0, entrance.getDouble("distance", this.entranceMotion.isVisible() ? 0.0 : 1.0));
          String entranceEasing = entrance.getString("easing", "linear");
          this.entranceAnimationEasing = entranceEasing == null ? "linear" : entranceEasing.trim().toLowerCase(java.util.Locale.ROOT);
       }
 
+      this.loadExitAnimation(var1.getConfigurationSection("exit-animation"));
       if (var1.contains("animation")) {
          ConfigurationSection animationSection = var1.getConfigurationSection("animation");
          Object animationValue = var1.get("animation");
@@ -1093,6 +1120,18 @@ public class MenuLayout {
             this.applyAnimationType(String.valueOf(animationValue), true, 1.0, 0.25, "y");
          }
       }
+   }
+
+   private String fieldPath(String field) {
+      return this.ownerMenuKey + ":" + this.key + "." + field;
+   }
+
+   private void loadExitAnimation(ConfigurationSection config) {
+      if (config == null) return;
+      String path = this.fieldPath("exit-animation");
+      int duration = config.isInt("duration") ? config.getInt("duration") : config.contains("duration") ? 0 : 3;
+      if (duration < 1 || duration > 20) throw new IllegalArgumentException(path + ".duration must be a whole number of ticks from 1 to 20");
+      this.exitMotion = AppearanceMotion.from(config, path, duration);
    }
 
    private void loadTextWrap(ConfigurationSection config) {
