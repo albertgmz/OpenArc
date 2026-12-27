@@ -3631,6 +3631,7 @@ public class UIcorePlugin extends JavaPlugin {
          CutsceneView current = this.cutsceneViews.get(player.getUniqueId());
          if (current == null && !display.getLocation().equals(location)) moveMenuEntity(display, location);
          this.updateMenuHitboxTag(display, layout);
+         MenuDisplayStyle.wrapText(display, layout);
          this.scaleMenuDisplay(display, zoom);
          if ((!layout.isTypewriterEnabled() || !textDisplayManager.getTypewriterEffect().isRunning(display)) && !Objects.equals(display.text(), rendered)) {
             display.text(rendered);

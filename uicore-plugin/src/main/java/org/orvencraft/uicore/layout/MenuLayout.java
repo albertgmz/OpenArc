@@ -27,6 +27,7 @@ import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.TextDisplay.TextAlignment;
 
 public class MenuLayout {
    public static final String BORDER_KEY = "#border-";
@@ -63,6 +64,8 @@ public class MenuLayout {
    private boolean hoverEnlargeEnabled;
    private double hoverEnlargeScale;
    private double textSize = 1.0;
+   private int lineWidth = 200;
+   private TextAlignment textAlignment = TextAlignment.CENTER;
    private boolean typewriterEnabled = false;
    private int typewriterSpeed = 2;
    private int typewriterStartDelay = 0;
@@ -292,6 +295,14 @@ public class MenuLayout {
       if (hovered && this.panelStyle.hoverColor() != null) return this.panelStyle.hoverColor();
       ElementStateVariant variant = this.resolveElementStateVariant(player);
       return variant != null && variant.color() != null ? variant.color() : this.panelStyle.color();
+   }
+
+   public int getLineWidth() {
+      return this.lineWidth;
+   }
+
+   public TextAlignment getTextAlignment() {
+      return this.textAlignment;
    }
 
    public int getBrightness() {
@@ -970,6 +981,8 @@ public class MenuLayout {
          this.textSize = var1.getDouble("text-size", 1.0);
       }
 
+      this.loadTextWrap(var1);
+
       ConfigurationSection configuredHitbox = var1.getConfigurationSection("hitbox");
 
       if (configuredHitbox != null) {
@@ -1079,6 +1092,22 @@ public class MenuLayout {
          } else if (animationValue != null) {
             this.applyAnimationType(String.valueOf(animationValue), true, 1.0, 0.25, "y");
          }
+      }
+   }
+
+   private void loadTextWrap(ConfigurationSection config) {
+      String path = this.ownerMenuKey + ":" + this.key;
+      if (config.contains("line-width")) {
+         this.lineWidth = config.isInt("line-width") ? config.getInt("line-width") : 0;
+         if (this.lineWidth <= 0) throw new IllegalArgumentException(path + ".line-width must be a whole number of pixels above 0");
+      }
+      if (config.contains("text-alignment")) {
+         this.textAlignment = switch (config.getString("text-alignment", "").toLowerCase(Locale.ROOT)) {
+            case "left" -> TextAlignment.LEFT;
+            case "center" -> TextAlignment.CENTER;
+            case "right" -> TextAlignment.RIGHT;
+            default -> throw new IllegalArgumentException(path + ".text-alignment must be left, center or right");
+         };
       }
    }
 

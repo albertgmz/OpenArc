@@ -18,9 +18,17 @@ final class MenuDisplayStyle {
       display.setBrightness(new Display.Brightness(level, level));
    }
 
+   /** A panel holds a single space, so wrapping does not apply to it. */
+   static void wrapText(TextDisplay display, MenuLayout layout) {
+      if (layout.isPanelLayout()) return;
+      display.setLineWidth(layout.getLineWidth());
+      display.setAlignment(layout.getTextAlignment());
+   }
+
    static void applyText(TextDisplay display, MenuLayout layout, Color background) {
       brighten(display, layout.getBrightness());
       display.setBackgroundColor(background);
+      wrapText(display, layout);
       if (layout.isPanelLayout()) {
          display.addScoreboardTag(TextDisplayHitBox.PANEL_HITBOX_TAG);
          display.setTransformation(TextDisplayGeometry.panel(layout.getPanelStyle(), layout.tiltX, layout.tiltY, layout.tiltZ));

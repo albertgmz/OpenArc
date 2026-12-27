@@ -105,6 +105,7 @@ class MenuDisplayStyleTest {
             case "addScoreboardTag" -> tags.add((String)args[0]);
             case "getScoreboardTags" -> tags;
             case "getText" -> " ";
+            case "setLineWidth", "setAlignment" -> null;
             default -> throw new UnsupportedOperationException(method.getName());
          });
    }
