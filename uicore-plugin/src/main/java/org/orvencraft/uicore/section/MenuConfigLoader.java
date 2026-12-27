@@ -102,6 +102,8 @@ public class MenuConfigLoader {
          section.cutsceneId = menuSection.getString("cutscene.id", "");
          section.cutsceneAutoStart = menuSection.getBoolean("cutscene.auto-start", true) && !section.cutsceneId.isBlank();
          section.positionType = positionType;
+         section.viewScale = viewScale(menuKey, menuSection);
+         section.cameraAtEyes = cameraAtEyes(menuKey, cameraSection);
          ConfigurationSection playerOffset = cameraSection.getConfigurationSection("offset");
          if (playerOffset != null) {
             section.playerOffsetRight = playerOffset.getDouble("right", playerOffset.getDouble("x", 0.0));
@@ -167,6 +169,20 @@ public class MenuConfigLoader {
       if (!(version instanceof Number number) || number.doubleValue() != Math.rint(number.doubleValue())
          || (number.intValue() != 1 && number.intValue() != 2))
          throw new IllegalArgumentException("Menu '" + menuKey + "' has unsupported schema-version; expected 1 or 2");
+   }
+
+   private static double viewScale(String menuKey, ConfigurationSection menuSection) {
+      Object value = menuSection.get("view-scale", 1);
+      if (!(value instanceof Number number) || !(number.doubleValue() >= 0.05 && number.doubleValue() <= 1))
+         throw new IllegalArgumentException(menuKey + ".view-scale must be a number from 0.05 to 1");
+      return number.doubleValue();
+   }
+
+   private static boolean cameraAtEyes(String menuKey, ConfigurationSection cameraSection) {
+      String anchor = cameraSection.getString("anchor", "feet");
+      if (!List.of("feet", "eyes").contains(anchor))
+         throw new IllegalArgumentException(menuKey + ".camera-position.anchor must be feet or eyes");
+      return anchor.equals("eyes");
    }
 
    private static void validateValues(String path, ConfigurationSection config) {

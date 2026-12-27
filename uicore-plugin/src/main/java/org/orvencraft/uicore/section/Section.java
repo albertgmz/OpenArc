@@ -42,6 +42,10 @@ public class Section {
    public boolean cameraViewpointCoordinates;
    public String dragInput = "click";
    public org.orvencraft.uicore.layout.MenuZoom zoom;
+   /** Share of its declared distance and size at which the menu is drawn in front of the camera. */
+   public double viewScale = 1;
+   /** Player menus only: put the camera at the player's eyes instead of at the height of the camera entity. */
+   public boolean cameraAtEyes;
 
    public Section(
       double distance,
@@ -173,6 +177,8 @@ public class Section {
       copy.key = this.key;
       copy.dragInput = this.dragInput;
       copy.zoom = this.zoom;
+      copy.viewScale = this.viewScale;
+      copy.cameraAtEyes = this.cameraAtEyes;
       copy.npcSettings = this.npcSettings;
       copy.privacy = this.privacy;
       copy.schematics = this.schematics;

@@ -359,7 +359,7 @@ public class UIcorePlugin extends JavaPlugin {
          Section section = getRuntimeSection(player, getCurrentPlayerMenu(player));
          Vector menuOriginOffset = frame.worldToLocal(new Location(world, section.cameraX, section.cameraY, section.cameraZ));
          Location cursor = cursorExactLocations.get(player);
-         Vector local = cursor == null ? new Vector(cursorX, -cursorY, section.distance + cursorZOffset) : frame.worldToLocal(cursor).subtract(menuOriginOffset);
+         Vector local = cursor == null ? new Vector(cursorX, -cursorY, section.distance + cursorZOffset) : frame.worldToLocal(cursor).multiply(1 / section.viewScale).subtract(menuOriginOffset);
          RotationInput rotation = pendingRotations.getOrDefault(player.getUniqueId(), lastMenuRotations.get(player.getUniqueId()));
          var input = new MenuCursorInput(previous != null ? previous.input.rawYaw() : rotation == null ? player.getLocation().getYaw() : rotation.yaw(),
             previous != null ? previous.input.rawPitch() : rotation == null ? player.getLocation().getPitch() : rotation.pitch(), local.getX(), -local.getY());
@@ -514,11 +514,11 @@ public class UIcorePlugin extends JavaPlugin {
       Map<String, MenuLayout> layouts = getLayoutsForPlayer(player, getCurrentPlayerMenu(player), section);
       Map<String, Location> positions = new HashMap<>();
       for (MenuLayout layout : layouts.values()) {
-         var position = fromEye(getCurrentLayoutPosition(player, getCurrentPlayerMenu(player), layout), menuEye(player, section), panelLayer(player, layout));
+         var position = MenuCameraGeometry.fromEye(getCurrentLayoutPosition(player, getCurrentPlayerMenu(player), layout), menuEye(player, section), panelLayer(player, layout));
          positions.put(layout.key, layout.isWorldAnchored() ? new Location(world, position.x(), position.y(), position.z())
-            : frame.localToWorld(world, position.x() + view.menuOriginOffset.getX(), position.y() + view.menuOriginOffset.getY(), position.z() + view.menuOriginOffset.getZ()));
+            : toCutsceneLocation(view, frame, world, position, section.viewScale));
       }
-      Location cursor = frame.localToWorld(world, view.input.x() + view.menuOriginOffset.getX(), -view.input.y() + view.menuOriginOffset.getY(), view.cursorDepth + view.menuOriginOffset.getZ());
+      Location cursor = toCutsceneLocation(view, frame, world, new DynamicPositionSpec.Position(view.input.x(), -view.input.y(), view.cursorDepth), section.viewScale);
       var operations = new ArrayList<java.util.concurrent.CompletableFuture<Boolean>>();
       var entities = new ArrayList<Entity>();
       entities.addAll(playerDisplays.getOrDefault(player, List.of()));
@@ -1651,7 +1651,7 @@ public class UIcorePlugin extends JavaPlugin {
          return;
       }
 
-      Vector offset = this.animationOffset(target, layout.getEntranceAnimationFrom(), layout.getEntranceAnimationDistance());
+      Vector offset = this.animationOffset(target, layout.getEntranceAnimationFrom(), layout.getEntranceAnimationDistance() * this.viewScale(player, layout));
       Location entranceLocation = target.clone().add(offset);
       if (!Bukkit.isOwnedByCurrentRegion(entranceLocation)) {
          this.showDisplayToPlayer(player, display);
@@ -1810,7 +1810,7 @@ public class UIcorePlugin extends JavaPlugin {
       }
 
       Location start = current.getLocation().clone();
-      Location target = start.clone().add(this.animationOffset(start, exitDirection, exitDistance));
+      Location target = start.clone().add(this.animationOffset(start, exitDirection, exitDistance * this.viewScale(player)));
       this.animateDisplay(
          player,
          current,
@@ -2516,7 +2516,7 @@ public class UIcorePlugin extends JavaPlugin {
           }
           if (var3.permission != null && !var3.permission.isBlank() && !var1.hasPermission(var3.permission)) return;
           Location relativeAnchor = playerLocations.getOrDefault(var1, var1.getLocation());
-          Section var4 = org.orvencraft.uicore.section.PlayerLocationOverride.apply(var1, var3, relativeAnchor);
+          Section var4 = org.orvencraft.uicore.section.PlayerLocationOverride.apply(var1, var3, relativeAnchor.clone().add(0, eyeLift(var1, var3), 0));
           if (cutsceneManager != null) {
              cutsceneManager.abort(var1, CutsceneAbortReason.MENU_CHANGED);
              releaseCutsceneView(var1);
@@ -2626,7 +2626,7 @@ public class UIcorePlugin extends JavaPlugin {
 
                if (!this.isActiveMenuTransition(var1, var2, menuTransitionToken)) return;
                playerLocations.putIfAbsent(var1, var1.getLocation());
-               Location var17 = new Location(var16, var15.cameraX, var15.cameraY, var15.cameraZ, var15.yaw, var15.pitch);
+               Location var17 = new Location(var16, var15.cameraX, var15.cameraY - eyeLift(var1, var15), var15.cameraZ, var15.yaw, var15.pitch);
                 this.storeOriginalGameMode(var1);
                 foliaLib.scheduling().entitySpecificScheduler(var1).runDelayed(() -> {
                    if (this.isActiveMenuTransition(var1, var2, menuTransitionToken)) {
@@ -2686,20 +2686,21 @@ public class UIcorePlugin extends JavaPlugin {
                               var12 = Math.max(cursorMovementRangeYMin, Math.min(cursorMovementRangeYMax, var12));
                            }
 
+                            var cursorPosition = this.cursorPosition(var1, var15, var10x, var12);
                             Vector var14x = var7x.clone()
-                              .multiply(var15.distance + cursorZOffset)
-                              .add(var8x.clone().multiply(var10x))
-                              .add(var9x.clone().multiply(-var12));
+                              .multiply(cursorPosition.z())
+                              .add(var8x.clone().multiply(cursorPosition.x()))
+                              .add(var9x.clone().multiply(cursorPosition.y()));
                             Location var15x = var6x.clone().add(var14x);
                             Map<String, MenuLayout> visibleLayouts = this.getLayoutsForPlayer(var1, var2, var15);
-                            Location seatLocation = MenuCameraGeometry.seatLocation(var6x);
+                            Location seatLocation = MenuCameraGeometry.seatLocation(var6x).subtract(0, eyeLift(var1, var15), 0);
                             if (!Bukkit.isOwnedByCurrentRegion(var6x) || !Bukkit.isOwnedByCurrentRegion(var15x)
                                || !Bukkit.isOwnedByCurrentRegion(seatLocation)) {
                                this.abortMenuTransition(var1, var2, menuTransitionToken, previousViewSnapshot, "camera or cursor falls outside the player's Folia region");
                                return;
                             }
                             for (MenuLayout layout : visibleLayouts.values()) {
-                               Location layoutLocation = this.toLayoutWorldLocation(var15, layout, this.resolveLayoutPositionForSpawn(var1, var2, layout));
+                               Location layoutLocation = this.toLayoutWorldLocation(var1, var15, layout, this.resolveLayoutPositionForSpawn(var1, var2, layout));
                                if (layoutLocation != null && !Bukkit.isOwnedByCurrentRegion(layoutLocation)) {
                                   this.abortMenuTransition(var1, var2, menuTransitionToken, previousViewSnapshot, "layout '" + layout.key + "' falls outside the player's Folia region");
                                   return;
@@ -2724,6 +2725,8 @@ public class UIcorePlugin extends JavaPlugin {
                                if (var19.isItemLayout()) {
                                  ItemDisplay itemDisplay = this.spawnMenuItemDisplay(var1, var16, var21, var2, var19);
                                  TextDisplay hitboxDisplay = this.spawnMenuItemHitbox(var1, var16, var21, var2, var19);
+                                 this.scaleMenuDisplay(itemDisplay, this.displayScale(var1, var19, visibleLayouts));
+                                 this.scaleMenuDisplay(hitboxDisplay, this.displayScale(var1, var19, visibleLayouts));
                                  menuItemDisplays.add(itemDisplay);
                                  var17x.add(hitboxDisplay);
                                  continue;
@@ -2764,7 +2767,7 @@ public class UIcorePlugin extends JavaPlugin {
                                  );
                               }
                               MenuDisplayStyle.applyText(var22, var19, var19.resolveBackgroundColor(var1, false));
-                              this.scaleMenuDisplay(var22, (float)this.panelLayer(var1, var19));
+                              this.scaleMenuDisplay(var22, this.displayScale(var1, var19, visibleLayouts));
                                this.showMenuDisplay(var1, var22, var19);
                                this.applyMenuTextFloatingAnimation(var1, var22, var19);
                            }
@@ -2772,6 +2775,7 @@ public class UIcorePlugin extends JavaPlugin {
                            this.playerDisplays.put(var1, var17x);
                            this.playerMenuItemDisplays.put(var1, menuItemDisplays);
                            Display var29 = cursorText.isBlank() ? this.spawnCursorItemDisplay(var1, var15x) : this.spawnTextCursor(var1, var15x);
+                           this.scaleMenuDisplay(var29, (float)var15.viewScale);
                            this.playerItemDisplays.put(var1, var29);
                            this.resetCameraEdgePan(var1);
                            Pig var30 = this.spawnPlayerLocStand(var1, var6x);
@@ -3183,7 +3187,7 @@ public class UIcorePlugin extends JavaPlugin {
       Location spawnLocation = loc;
       boolean stagedAtEntrance = false;
       if (layout.isEntranceAnimationEnabled()) {
-         Location entrance = loc.clone().add(this.animationOffset(loc, layout.getEntranceAnimationFrom(), layout.getEntranceAnimationDistance()));
+         Location entrance = loc.clone().add(this.animationOffset(loc, layout.getEntranceAnimationFrom(), layout.getEntranceAnimationDistance() * this.viewScale(player, layout)));
          if (Bukkit.isOwnedByCurrentRegion(entrance)) {
             spawnLocation = entrance;
             stagedAtEntrance = true;
@@ -3900,6 +3904,10 @@ public class UIcorePlugin extends JavaPlugin {
       return var3 <= 0.0 ? var1 + Math.abs(var3) : var1 - Math.abs(var3);
    }
 
+   private DynamicPositionSpec.Position cursorPosition(Player player, Section section, double x, double y) {
+      return MenuCameraGeometry.fromEye(new DynamicPositionSpec.Position(x, -y, section.distance + cursorZOffset), this.menuEye(player, section), section.viewScale);
+   }
+
    private void updateCursorPosition(Player var1, float var2, float var3) {
       CutsceneView cutsceneView = cutsceneViews.get(var1.getUniqueId());
       if (cutsceneView != null) {
@@ -3956,10 +3964,11 @@ public class UIcorePlugin extends JavaPlugin {
 
              CameraEdgePan.Offset edgePanOffset = this.cameraEdgePanOffsets
                 .getOrDefault(var1.getUniqueId(), CameraEdgePan.Offset.ZERO);
+            var cursorPosition = this.cursorPosition(var1, var30, var19, var21);
             Vector var23 = var11.clone()
-               .multiply(var19 + edgePanOffset.right())
-               .add(var12.clone().multiply(-var21 + edgePanOffset.up()));
-            Location var24 = var9.clone().add(var10.multiply(var30.distance + cursorZOffset)).add(var23);
+               .multiply(cursorPosition.x() + edgePanOffset.right())
+               .add(var12.clone().multiply(cursorPosition.y() + edgePanOffset.up()));
+            Location var24 = var9.clone().add(var10.multiply(cursorPosition.z())).add(var23);
             double var25 = Math.max(0.01, Math.min(1.0, cursorSmoothing));
             Location var27 = var24;
             if (var25 < 1.0 && var31.isValid()) {
@@ -3994,6 +4003,7 @@ public class UIcorePlugin extends JavaPlugin {
       double maxXValue = cursorMovementRangeEnabled ? Math.max(cursorMovementRangeXMin, cursorMovementRangeXMax) : cursorX + horizontalRange;
       double minY = cursorMovementRangeEnabled ? Math.min(cursorMovementRangeYMin, cursorMovementRangeYMax) : cursorY - verticalRange;
       double maxYValue = cursorMovementRangeEnabled ? Math.max(cursorMovementRangeYMin, cursorMovementRangeYMax) : cursorY + verticalRange;
+      double viewScale = this.viewScale(player);
       CameraEdgePan.Offset target = CameraEdgePan.target(
          cursorPlaneX,
          cursorPlaneY,
@@ -4002,8 +4012,8 @@ public class UIcorePlugin extends JavaPlugin {
          minY,
          maxYValue,
          cameraEdgePanThreshold,
-         cameraEdgePanMaxOffsetX,
-         cameraEdgePanMaxOffsetY
+         cameraEdgePanMaxOffsetX * viewScale,
+         cameraEdgePanMaxOffsetY * viewScale
       );
       this.cameraEdgePanTargets.put(player.getUniqueId(), target);
    }
@@ -4401,20 +4411,14 @@ public class UIcorePlugin extends JavaPlugin {
    /** Where a viewer's element is drawn, which for a panel may be farther along the camera ray than it was declared. */
    private Location toViewerLocation(Player player, Section section, MenuLayout layout, DynamicPositionSpec.Position position) {
       if (position == null) return null;
-      return this.toLayoutWorldLocation(section, layout, fromEye(position, this.menuEye(player, section), this.panelLayer(player, layout)));
-   }
-
-   private static DynamicPositionSpec.Position fromEye(DynamicPositionSpec.Position position, DynamicPositionSpec.Position eye, double factor) {
-      return factor == 1 ? position : new DynamicPositionSpec.Position(eye.x() + (position.x() - eye.x()) * factor,
-         eye.y() + (position.y() - eye.y()) * factor, eye.z() + (position.z() - eye.z()) * factor);
+      return this.toLayoutWorldLocation(player, section, layout, MenuCameraGeometry.fromEye(position, this.menuEye(player, section), this.panelLayer(player, layout)));
    }
 
    /** The client camera in menu coordinates. It sits at the eyes of the camera entity. */
    private DynamicPositionSpec.Position menuEye(Player player, Section section) {
       CutsceneView view = this.cutsceneViews.get(player.getUniqueId());
       if (view != null) return new DynamicPositionSpec.Position(-view.menuOriginOffset.getX(), -view.menuOriginOffset.getY(), -view.menuOriginOffset.getZ());
-      double height = section.cameraViewpointCoordinates ? 0 : cameraEyeHeight, pitch = Math.toRadians(section.pitch);
-      return new DynamicPositionSpec.Position(0, height * Math.cos(pitch), -height * Math.sin(pitch));
+      return MenuCameraGeometry.eye(section.cameraViewpointCoordinates ? 0 : cameraEyeHeight, section.pitch);
    }
 
    private double panelLayer(Player player, MenuLayout layout) {
@@ -4422,7 +4426,21 @@ public class UIcorePlugin extends JavaPlugin {
    }
 
    private float displayScale(Player player, MenuLayout layout, Map<String, MenuLayout> layouts) {
-      return (float)(menuZoomFactor(this.menuZooms.get(player.getUniqueId()), layout, layouts) * this.panelLayer(player, layout));
+      return (float)(menuZoomFactor(this.menuZooms.get(player.getUniqueId()), layout, layouts) * this.panelLayer(player, layout) * this.viewScale(player, layout));
+   }
+
+   private double viewScale(Player player, MenuLayout layout) {
+      return layout.isWorldAnchored() ? 1 : this.viewScale(player);
+   }
+
+   private double viewScale(Player player) {
+      Section section = this.getRuntimeSection(player, this.getCurrentPlayerMenu(player));
+      return section == null ? 1 : section.viewScale;
+   }
+
+   /** How far the camera has to rise from its usual height to look from the player's eyes. */
+   private static double eyeLift(Player player, Section section) {
+      return section.cameraAtEyes && section.isPlayerRelative() ? player.getEyeHeight() - cameraEyeHeight : 0;
    }
 
    /** Returns the panels whose layer is new or has changed. */
@@ -4452,12 +4470,18 @@ public class UIcorePlugin extends JavaPlugin {
       }
    }
 
-   private Location toLayoutWorldLocation(Section section, MenuLayout layout, DynamicPositionSpec.Position position) {
+   private Location toLayoutWorldLocation(Player player, Section section, MenuLayout layout, DynamicPositionSpec.Position position) {
       if (layout.isWorldAnchored()) {
          World world = Bukkit.getWorld(section.world);
          return world == null ? null : new Location(world, position.x(), position.y(), position.z(), section.yaw, section.pitch);
       }
-      return toMenuWorldLocation(section, position);
+      return position == null ? null : toMenuWorldLocation(section, MenuCameraGeometry.fromEye(position, this.menuEye(player, section), section.viewScale));
+   }
+
+   /** The eye is the origin of a cutscene frame, so the view scale multiplies the whole offset. */
+   private static Location toCutsceneLocation(CutsceneView view, MenuCameraFrame frame, World world, DynamicPositionSpec.Position position, double viewScale) {
+      Vector offset = new Vector(position.x(), position.y(), position.z()).add(view.menuOriginOffset).multiply(viewScale);
+      return frame.localToWorld(world, offset.getX(), offset.getY(), offset.getZ());
    }
 
    private Location toMenuWorldLocation(Section section, DynamicPositionSpec.Position position) {
@@ -4558,7 +4582,8 @@ public class UIcorePlugin extends JavaPlugin {
             && var1.cameraY == var2.cameraY
             && var1.cameraZ == var2.cameraZ
             && Math.abs(var1.yaw - var2.yaw) < var3
-            && Math.abs(var1.pitch - var2.pitch) < var3;
+            && Math.abs(var1.pitch - var2.pitch) < var3
+            && var1.viewScale == var2.viewScale;
       }
    }
 
@@ -4621,6 +4646,8 @@ public class UIcorePlugin extends JavaPlugin {
                if (var14.isItemLayout()) {
                   ItemDisplay itemDisplay = this.spawnMenuItemDisplay(var1, var8, var16, var2, var14);
                   TextDisplay hitboxDisplay = this.spawnMenuItemHitbox(var1, var8, var16, var2, var14);
+                  this.scaleMenuDisplay(itemDisplay, this.displayScale(var1, var14, visibleLayouts));
+                  this.scaleMenuDisplay(hitboxDisplay, this.displayScale(var1, var14, visibleLayouts));
                   menuItemDisplays.add(itemDisplay);
                   var7.add(hitboxDisplay);
                   continue;
@@ -4656,7 +4683,7 @@ public class UIcorePlugin extends JavaPlugin {
                   );
                }
                MenuDisplayStyle.applyText(var17, var14, var14.resolveBackgroundColor(var1, false));
-               this.scaleMenuDisplay(var17, (float)this.panelLayer(var1, var14));
+               this.scaleMenuDisplay(var17, this.displayScale(var1, var14, visibleLayouts));
                 this.showMenuDisplay(var1, var17, var14);
                 this.applyMenuTextFloatingAnimation(var1, var17, var14);
             }
@@ -4829,8 +4856,8 @@ public class UIcorePlugin extends JavaPlugin {
             MenuLayout parent = getLayoutForPlayer(player, menu, layout.interaction().parent());
             if (parent != null) {
                var position = getCurrentLayoutPosition(player, menu, parent);
-               Location parentLocation = view == null ? toLayoutWorldLocation(section, parent, position)
-                  : view.frame.localToWorld(center.getWorld(), position.x() + view.menuOriginOffset.getX(), position.y() + view.menuOriginOffset.getY(), position.z() + view.menuOriginOffset.getZ());
+               Location parentLocation = view == null ? toLayoutWorldLocation(player, section, parent, position)
+                  : toCutsceneLocation(view, view.frame, center.getWorld(), position, section.viewScale);
                if (parentLocation != null) for (int i = 0; i <= 8; i++) {
                   Vector point = center.toVector().multiply(1 - i / 8.0).add(parentLocation.toVector().multiply(i / 8.0));
                   player.spawnParticle(org.bukkit.Particle.DUST, point.toLocation(center.getWorld()), 1, new org.bukkit.Particle.DustOptions(Color.AQUA, .4f));
@@ -4874,13 +4901,13 @@ public class UIcorePlugin extends JavaPlugin {
       Vector right = view == null ? new Vector(-normal.getZ(), 0, normal.getX()).normalize() : view.frame.right();
       Vector up = view == null ? normal.clone().crossProduct(right).multiply(-1).normalize() : view.frame.up();
       var absolute = getCurrentLayoutPosition(player, menu, target);
-      Location plane = view == null ? toLayoutWorldLocation(section, target, absolute)
-         : view.frame.localToWorld(player.getWorld(), absolute.x() + view.menuOriginOffset.getX(), absolute.y() + view.menuOriginOffset.getY(), absolute.z() + view.menuOriginOffset.getZ());
+      Location plane = view == null ? toLayoutWorldLocation(player, section, target, absolute)
+         : toCutsceneLocation(view, view.frame, player.getWorld(), absolute, section.viewScale);
       Location pointer = TextDisplayHitBox.projectToPlane(origin, cursorExactLocations.get(player), plane, normal);
       if (pointer == null) return;
       var initial = localLayoutPosition(player, menu, target);
       DragGesture gesture = new DragGesture(menu, generation, handle, target, initial, draggedPosition(player, target.key), pointer.toVector(),
-         plane, right, up, normal, origin, dragMotionScale(player, target),
+         plane, right, up, normal, origin, dragMotionScale(player, target) * section.viewScale,
          getPlayerMenuStateSnapshot(player, menu).get(handle.interaction().sliderState()));
       if (!fireDrag(player, gesture, MenuDragEvent.Phase.START, initial, null)
          || !isMenuSessionCurrent(player, generation) || getLayoutForPlayer(player, menu, handle.key) != handle
