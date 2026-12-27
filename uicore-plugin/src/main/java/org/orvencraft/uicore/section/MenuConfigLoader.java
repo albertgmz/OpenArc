@@ -104,6 +104,7 @@ public class MenuConfigLoader {
          section.positionType = positionType;
          section.viewScale = viewScale(menuKey, menuSection);
          section.cameraAtEyes = cameraAtEyes(menuKey, cameraSection);
+         section.cameraViewpointCoordinates = section.cameraAtEyes && section.isPlayerRelative();
          ConfigurationSection playerOffset = cameraSection.getConfigurationSection("offset");
          if (playerOffset != null) {
             section.playerOffsetRight = playerOffset.getDouble("right", playerOffset.getDouble("x", 0.0));

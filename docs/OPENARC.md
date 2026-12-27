@@ -60,7 +60,11 @@ A complete screen with tabs, cards, and a close button is in [demo_shop.yml](../
 - Give `pointer-events: false` to backgrounds, and to the text and items on top of a panel, so that the click reaches the panel.
 - Colors with an alpha below about `1A` (10%) are not drawn by the client.
 
-Panels are drawn from the largest `z` to the smallest. With the same `z`, the one written later is on top.
+## Order
+
+An element with a smaller `z` is always in front, whatever its type and whenever it was added. With the same `z`, the later of two panels is on top; give a text or an item a smaller `z` than its panel. To keep the order on every client, the plugin places the elements behind a little farther away and enlarges them to match, so the menu looks the same.
+
+With ImmediatelyFast, a translucent panel that was added before the panel behind it does not show that panel through it. Add them from back to front, or use opaque colors.
 
 ## Text and items
 
@@ -79,8 +83,8 @@ From Java, `MenuElementSpec.builder("slot").item(stack)` sets `type` and `item-d
 
 | Field | Meaning |
 | --- | --- |
-| `view-scale` | `0.05` to `1`, at the top of the menu. Draws the menu closer to the eyes and smaller, so it looks the same but rain, mobs, and walls do not cover it. Keep at least `0.01` between the `z` of overlapping elements. |
-| `camera-position.anchor` | `feet` (default) or `eyes`. With `feet` the camera is about 0.77 blocks above `y: 0`; with `eyes`, `y: 0` is the center of the screen. |
+| `view-scale` | `0.05` to `1`, at the top of the menu. Draws the menu closer to the eyes and smaller, so it looks the same but rain, mobs, and walls do not cover it. |
+| `camera-position.anchor` | `feet` (default) or `eyes`, for `type: player`. With `feet` the camera is 0.765 blocks above `y: 0` and the menu shifts when it opens while looking up or down. With `eyes`, `x: 0, y: 0` is the center of the screen at any angle. |
 
 `view-scale` does not change NPCs, schematics, the `text-displays` in the configuration, or elements with `position-space: world`.
 

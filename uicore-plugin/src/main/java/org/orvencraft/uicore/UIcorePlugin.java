@@ -3376,6 +3376,7 @@ public class UIcorePlugin extends JavaPlugin {
          }
       }
 
+      this.relayer(player, menuKey, section, desired);
       for (String elementId : elementIds) {
          this.refreshMenuElement(player, menuKey, elementId, false, section, desired);
       }
@@ -3402,6 +3403,7 @@ public class UIcorePlugin extends JavaPlugin {
       }
 
       Map<String, MenuLayout> layouts = this.getLayoutsForPlayer(player, menuKey, section);
+      this.relayer(player, menuKey, section, layouts);
       boolean refreshed = this.refreshMenuElement(player, menuKey, elementId, replaceExisting, section, layouts);
       MenuLayout element = layouts.get(elementId);
       if (element != null) {
@@ -3430,8 +3432,6 @@ public class UIcorePlugin extends JavaPlugin {
       }
 
       DynamicPositionSpec.Position position = this.resolveLayoutPosition(player, menuKey, layout, layouts);
-      if (layout.isPanelLayout() && !this.panelLayers.getOrDefault(player.getUniqueId(), Map.of()).containsKey(layout.panelOwner().key))
-         this.updatePanelLayers(player, menuKey, section, layouts);
       Location location = this.toViewerLocation(player, section, layout, position);
       float zoom = this.displayScale(player, layout, layouts);
       if (location == null) {
@@ -4140,6 +4140,7 @@ public class UIcorePlugin extends JavaPlugin {
        Vector nextOffset = right.clone().multiply(next.right()).add(up.clone().multiply(next.up()));
        Vector delta = nextOffset.clone().subtract(previousOffset);
        Location desired = base.clone().add(nextOffset);
+       if (section.cameraViewpointCoordinates) desired.subtract(0, camera.getEyeHeight(), 0);
       camera.setVelocity(new Vector());
       this.sendCameraPositionPacket(player, camera, desired);
       if (delta.lengthSquared() > 1.0E-12) {
@@ -4508,24 +4509,43 @@ public class UIcorePlugin extends JavaPlugin {
       return section == null ? 1 : section.viewScale;
    }
 
-   /** How far the camera has to rise from its usual height to look from the player's eyes. */
+   /** A menu anchored to the eyes is measured from them instead of from the feet of the camera entity. */
    private static double eyeLift(Player player, Section section) {
-      return section.cameraAtEyes && section.isPlayerRelative() ? player.getEyeHeight() - cameraEyeHeight : 0;
+      return section.cameraAtEyes && section.isPlayerRelative() ? player.getEyeHeight() : 0;
    }
 
-   /** Returns the panels whose layer is new or has changed. */
+   /** An element that appears, goes or changes can alter the layer of the ones that were already there. */
+   private void relayer(Player player, String menuKey, Section section, Map<String, MenuLayout> layouts) {
+      Set<String> changed = this.updatePanelLayers(player, menuKey, section, layouts);
+      CutsceneView view = this.cutsceneViews.get(player.getUniqueId());
+      if (view != null) view.dirty = true;
+      for (MenuLayout layout : layouts.values()) {
+         if (layout.interaction().group() || !changed.contains(layout.panelOwner().key)) continue;
+         this.rescaleElement(player, menuKey, layout, this.displayScale(player, layout, layouts));
+         if (view != null) continue;
+         Location location = this.toViewerLocation(player, section, layout, this.resolveLayoutPosition(player, menuKey, layout, layouts));
+         if (location != null) this.moveLayoutEntities(player, menuKey, layout.key, location);
+      }
+   }
+
+   /** Returns the elements whose layer is new or has changed. */
    private Set<String> updatePanelLayers(Player player, String menuKey, Section section, Map<String, MenuLayout> layouts) {
       DynamicPositionSpec.Position eye = this.menuEye(player, section);
       List<PanelLayers.Rect> rects = new ArrayList<>();
+      Map<String, Double> others = new HashMap<>();
       for (MenuLayout layout : layouts.values()) {
-         if (!layout.isPanelLayout() || layout.isWorldAnchored()) continue;
+         if (layout.interaction().group() || layout.isWorldAnchored()) continue;
          var position = this.resolveLayoutPosition(player, menuKey, layout, layouts);
+         if (!layout.isPanelLayout()) {
+            others.put(layout.key, position.z() - eye.z());
+            continue;
+         }
          double zoom = menuZoomFactor(this.menuZooms.get(player.getUniqueId()), layout, layouts);
          var style = layout.getPanelStyle();
          rects.add(new PanelLayers.Rect(layout.panelOwner().key, position.x() - eye.x() + style.offsetX() * zoom,
             position.y() - eye.y() + style.offsetY() * zoom, position.z() - eye.z(), style.width() * zoom, style.height() * zoom));
       }
-      Map<String, Double> layers = PanelLayers.factors(rects);
+      Map<String, Double> layers = PanelLayers.factors(rects, others);
       Map<String, Double> previous = this.panelLayers.put(player.getUniqueId(), layers);
       Set<String> changed = new HashSet<>(layers.keySet());
       if (previous != null) changed.removeIf(key -> layers.get(key).equals(previous.get(key)));
@@ -4533,7 +4553,10 @@ public class UIcorePlugin extends JavaPlugin {
    }
 
    private void rescaleElement(Player player, String menuKey, MenuLayout layout, float scale) {
-      for (TextDisplay display : this.getTextDisplaysByKeys(player, menuKey, layout.key)) {
+      List<Display> displays = new ArrayList<>(this.getTextDisplaysByKeys(player, menuKey, layout.key));
+      ItemDisplay item = this.findTrackedItemDisplay(player, menuKey, layout.key);
+      if (item != null) displays.add(item);
+      for (Display display : displays) {
          org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, display, () -> {
             if (display.isValid()) this.scaleMenuDisplay(display, scale);
          });
