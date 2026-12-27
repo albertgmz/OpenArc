@@ -2723,7 +2723,6 @@ public class UIcorePlugin extends JavaPlugin {
 
                               var22.setCustomName(var2 + ":" + var19.key);
                               var22.setCustomNameVisible(false);
-                              var22.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
                               var22.setDefaultBackground(false);
                               var22.setShadowed(true);
                               var22.setBillboard(Billboard.CENTER);
@@ -2739,17 +2738,7 @@ public class UIcorePlugin extends JavaPlugin {
                                     )
                                  );
                               }
-                              float var24 = (float)Math.toRadians(var19.tiltX);
-                              float var25 = (float)Math.toRadians(var19.tiltY);
-                              float var26 = (float)Math.toRadians(var19.tiltZ);
-                              Transformation var27 = var22.getTransformation();
-                              Transformation var28 = new Transformation(
-                                 var27.getTranslation(),
-                                 var27.getLeftRotation().rotationYXZ(var25, var24, var26),
-                                 new Vector3f((float)var19.getTextSize(), (float)var19.getTextSize(), (float)var19.getTextSize()),
-                                 var27.getRightRotation()
-                              );
-                               var22.setTransformation(var28);
+                              MenuDisplayStyle.applyText(var22, var19, Color.fromARGB(0, 0, 0, 0));
                                this.showMenuDisplay(var1, var22, var19);
                                this.applyMenuTextFloatingAnimation(var1, var22, var19);
                            }
@@ -3133,6 +3122,7 @@ public class UIcorePlugin extends JavaPlugin {
       var5.setCustomModelData(cursorModelData);
       var4.setItemMeta(var5);
       var3.setItemStack(var4);
+      MenuDisplayStyle.brighten(var3, MenuDisplayStyle.FULL_BRIGHTNESS);
       var3.setBillboard(Billboard.CENTER);
       var3.setRotation(var2.getYaw(), var2.getPitch());
       var3.setVisibleByDefault(false);
@@ -3172,6 +3162,7 @@ public class UIcorePlugin extends JavaPlugin {
       display.setVisibleByDefault(false);
       display.setBillboard(this.parseBillboard(layout.getItemBillboard()));
       display.setItemDisplayTransform(this.resolveMenuItemTransform(layout));
+      MenuDisplayStyle.brighten(display, layout.getBrightness());
       this.setTeleportDurationSafe(display, 2);
       float tiltX = (float)Math.toRadians(layout.tiltX);
       float tiltY = (float)Math.toRadians(layout.tiltY);
@@ -3190,7 +3181,6 @@ public class UIcorePlugin extends JavaPlugin {
             layout.getItemScale(), layout.isAvatarFaceOnly(), layout.tiltX, layout.tiltY, layout.tiltZ,
             display.getItemDisplayTransform()
          ));
-         display.setBrightness(new org.bukkit.entity.Display.Brightness(15, 15));
       }
       this.showMenuDisplay(player, display, layout, loc, stagedAtEntrance);
       if (layout.isItemRotate()) {
@@ -3482,13 +3472,13 @@ public class UIcorePlugin extends JavaPlugin {
                item.setCustomName(textName + ":item"); item.setCustomNameVisible(false);
                item.setItemStack(stack); item.setGlowing(glow); item.setViewRange(100F);
                item.setBillboard(billboard); item.setItemDisplayTransform(transform); this.setTeleportDurationSafe(item, 2);
+               MenuDisplayStyle.brighten(item, layout.getBrightness());
                Transformation previous = item.getTransformation();
                item.setTransformation(new Transformation(previous.getTranslation(),
                   previous.getLeftRotation().rotationYXZ((float)Math.toRadians(layout.tiltY), (float)Math.toRadians(layout.tiltX), (float)Math.toRadians(layout.tiltZ)),
                   new Vector3f((float)layout.getItemScale()), previous.getRightRotation()));
                if (layout.isPlayerAvatarLayout() && stack.getType() == Material.PLAYER_HEAD) {
                   item.setTransformation(AvatarDisplayTransform.create(layout.getItemScale(), layout.isAvatarFaceOnly(), layout.tiltX, layout.tiltY, layout.tiltZ, transform));
-                  item.setBrightness(new Display.Brightness(15, 15));
                }
             }
             if (textMissing) {
@@ -3502,10 +3492,7 @@ public class UIcorePlugin extends JavaPlugin {
                   text.setText(layout.getHitboxText()); text.addScoreboardTag(TextDisplayHitBox.ITEM_HITBOX_TAG);
                } else {
                   text.text(rendered);
-                  Transformation previous = text.getTransformation();
-                  text.setTransformation(new Transformation(previous.getTranslation(),
-                     previous.getLeftRotation().rotationYXZ((float)Math.toRadians(layout.tiltY), (float)Math.toRadians(layout.tiltX), (float)Math.toRadians(layout.tiltZ)),
-                     new Vector3f((float)layout.getTextSize()), previous.getRightRotation()));
+                  MenuDisplayStyle.applyText(text, layout, Color.fromARGB(0, 0, 0, 0));
                   if (layout.isTypewriterEnabled()) textDisplayManager.getTypewriterEffect().applyEffect(text, rendered,
                      layout.getTypewriterSpeed(), layout.getTypewriterStartDelay(), layout.getTypewriterCursorChar());
                }
@@ -3585,7 +3572,6 @@ public class UIcorePlugin extends JavaPlugin {
       TextDisplay display = this.tagMenuEntity((TextDisplay)world.spawn(location, TextDisplay.class, created -> created.setVisibleByDefault(false)));
       display.setCustomName(menuKey + ":" + layout.key);
       display.setCustomNameVisible(false);
-      display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
       display.setDefaultBackground(false);
       display.setShadowed(true);
       display.setBillboard(Billboard.CENTER);
@@ -3601,18 +3587,7 @@ public class UIcorePlugin extends JavaPlugin {
          display.text(layout.renderStyledComponent(player, false, false));
       }
 
-      float tiltX = (float)Math.toRadians(layout.tiltX);
-      float tiltY = (float)Math.toRadians(layout.tiltY);
-      float tiltZ = (float)Math.toRadians(layout.tiltZ);
-      Transformation oldTransformation = display.getTransformation();
-      display.setTransformation(
-         new Transformation(
-            oldTransformation.getTranslation(),
-            oldTransformation.getLeftRotation().rotationYXZ(tiltY, tiltX, tiltZ),
-            new Vector3f((float)layout.getTextSize(), (float)layout.getTextSize(), (float)layout.getTextSize()),
-            oldTransformation.getRightRotation()
-         )
-      );
+      MenuDisplayStyle.applyText(display, layout, Color.fromARGB(0, 0, 0, 0));
       this.showMenuDisplay(player, display, layout);
       this.applyMenuTextFloatingAnimation(player, display, layout);
       return display;
@@ -4549,7 +4524,6 @@ public class UIcorePlugin extends JavaPlugin {
 
                var17.setCustomName(var2 + ":" + var14.key);
                var17.setCustomNameVisible(false);
-               var17.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
                var17.setDefaultBackground(false);
                var17.setShadowed(true);
                var17.setBillboard(Billboard.CENTER);
@@ -4565,17 +4539,7 @@ public class UIcorePlugin extends JavaPlugin {
                      )
                   );
                }
-               float var20 = (float)Math.toRadians(var14.tiltX);
-               float var21 = (float)Math.toRadians(var14.tiltY);
-               float var22 = (float)Math.toRadians(var14.tiltZ);
-               Transformation var23 = var17.getTransformation();
-               Transformation var24 = new Transformation(
-                  var23.getTranslation(),
-                  var23.getLeftRotation().rotationYXZ(var21, var20, var22),
-                  new Vector3f((float)var14.getTextSize(), (float)var14.getTextSize(), (float)var14.getTextSize()),
-                  var23.getRightRotation()
-               );
-                var17.setTransformation(var24);
+               MenuDisplayStyle.applyText(var17, var14, Color.fromARGB(0, 0, 0, 0));
                 this.showMenuDisplay(var1, var17, var14);
                 this.applyMenuTextFloatingAnimation(var1, var17, var14);
             }

@@ -242,6 +242,7 @@ public class TextDisplayManager {
             display.setCustomNameVisible(false);
             display.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
             display.setDefaultBackground(false);
+            MenuDisplayStyle.brighten(display, MenuDisplayStyle.FULL_BRIGHTNESS);
             display.setShadowed(true);
             display.setBillboard(Billboard.CENTER);
             UIcorePlugin.plugin.configureMenuEntityVisibility(player, display);

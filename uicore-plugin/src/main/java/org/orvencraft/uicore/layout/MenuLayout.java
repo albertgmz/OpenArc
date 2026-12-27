@@ -101,6 +101,7 @@ public class MenuLayout {
    private String permissionDeniedClickBehavior = "deny";
    private List<String> permissionDeniedCommands = Collections.emptyList();
    private String type = "text";
+   private int brightness = 15;
    private String itemMaterial = "DIAMOND";
    private int itemCustomModelData = 0;
    private double itemScale = 0.5;
@@ -259,6 +260,10 @@ public class MenuLayout {
       return "player-avatar".equalsIgnoreCase(this.type)
          || "player-head".equalsIgnoreCase(this.type)
          || "avatar".equalsIgnoreCase(this.type);
+   }
+
+   public int getBrightness() {
+      return this.brightness;
    }
 
    public boolean isBarTextLayout() {
@@ -716,6 +721,7 @@ public class MenuLayout {
          }
       }
       this.type = var1.getString("type", "text");
+      this.brightness = Math.max(0, Math.min(15, var1.getInt("brightness", 15)));
       ConfigurationSection states = var1.getConfigurationSection("states");
       if (states != null) {
          Map<String, ElementStateVariant> variants = new LinkedHashMap<>();

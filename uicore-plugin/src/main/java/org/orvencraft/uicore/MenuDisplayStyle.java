@@ -1,0 +1,32 @@
+package org.orvencraft.uicore;
+
+import org.bukkit.Color;
+import org.bukkit.entity.Display;
+import org.bukkit.entity.TextDisplay;
+import org.bukkit.util.Transformation;
+import org.joml.Vector3f;
+import org.orvencraft.uicore.layout.MenuLayout;
+
+/** Look shared by every path that creates a menu display. */
+final class MenuDisplayStyle {
+   static final int FULL_BRIGHTNESS = 15;
+
+   private MenuDisplayStyle() {
+   }
+
+   static void brighten(Display display, int level) {
+      display.setBrightness(new Display.Brightness(level, level));
+   }
+
+   static void applyText(TextDisplay display, MenuLayout layout, Color background) {
+      brighten(display, layout.getBrightness());
+      display.setBackgroundColor(background);
+      Transformation previous = display.getTransformation();
+      display.setTransformation(new Transformation(
+         previous.getTranslation(),
+         previous.getLeftRotation().rotationYXZ((float)Math.toRadians(layout.tiltY), (float)Math.toRadians(layout.tiltX), (float)Math.toRadians(layout.tiltZ)),
+         new Vector3f((float)layout.getTextSize()),
+         previous.getRightRotation()
+      ));
+   }
+}
