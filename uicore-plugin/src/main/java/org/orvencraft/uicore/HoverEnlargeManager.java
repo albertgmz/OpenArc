@@ -50,7 +50,7 @@ public class HoverEnlargeManager {
       return this.hoverSoundManager;
    }
 
-   /** Called on the viewer entity scheduler every two ticks. */
+   /** Called on the viewer entity scheduler every tick, after the cursor has moved. */
    public void tickPlayer(Player player) {
                if (this.plugin.isCutsceneUiFrozen(player)) return;
                long generation = this.plugin.getMenuSessionGeneration(player);

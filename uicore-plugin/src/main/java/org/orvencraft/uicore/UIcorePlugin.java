@@ -2247,7 +2247,7 @@ public class UIcorePlugin extends JavaPlugin {
                 else if (view.dirty && !view.moving && !cutsceneManager.isPending(player))
                    this.applyCutsceneFrame(player, view.basePose).thenAccept(ok -> { if (!ok) new CutsceneHost().execute(player, () -> stopCursor(player, true)); });
             }
-      if ((tick & 1L) == 0L && this.hoverEnlargeManager != null && !isCutsceneUiFrozen(player)) this.hoverEnlargeManager.tickPlayer(player);
+      if (this.hoverEnlargeManager != null && !isCutsceneUiFrozen(player)) this.hoverEnlargeManager.tickPlayer(player);
    }
 
    private void stopMenuTick(Player player) {
@@ -3104,7 +3104,7 @@ public class UIcorePlugin extends JavaPlugin {
       var2.setGravity(false);
       var2.setVisible(false);
       var2.setMarker(true);
-      this.setTeleportDurationSafe(var2, 2);
+      this.setTeleportDurationSafe(var2, 1);
       return var2;
    }
 
@@ -3142,7 +3142,7 @@ public class UIcorePlugin extends JavaPlugin {
       display.setRotation(location.getYaw(), location.getPitch());
       this.configureMenuEntityVisibility(player, display);
       player.showEntity(this, display);
-      this.setTeleportDurationSafe(display, 2);
+      MenuDisplayStyle.followPointer(display);
       return display;
    }
 
@@ -3167,7 +3167,7 @@ public class UIcorePlugin extends JavaPlugin {
       var3.setTransformation(var7);
       this.configureMenuEntityVisibility(var1, var3);
       var1.showEntity(this, var3);
-      this.setTeleportDurationSafe(var3, 2);
+      MenuDisplayStyle.followPointer(var3);
       return var3;
    }
 

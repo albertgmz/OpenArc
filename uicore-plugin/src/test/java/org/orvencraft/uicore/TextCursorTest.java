@@ -48,6 +48,12 @@ class TextCursorTest {
    }
 
    @Test
+   void cursorReachesEachNewPositionInOneTick() {
+      MenuDisplayStyle.followPointer(display());
+      assertEquals(1, applied.get("setTeleportDuration"));
+   }
+
+   @Test
    void theShippedConfigKeepsTheItemCursor() throws Exception {
       try (var stream = getClass().getResourceAsStream("/config.yml")) {
          var config = YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8));

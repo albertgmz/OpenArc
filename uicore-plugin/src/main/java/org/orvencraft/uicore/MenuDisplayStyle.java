@@ -18,6 +18,11 @@ final class MenuDisplayStyle {
       display.setBrightness(new Display.Brightness(level, level));
    }
 
+   /** The cursor moves every tick; a longer interpolation would leave it behind the pointer. */
+   static void followPointer(Display display) {
+      display.setTeleportDuration(1);
+   }
+
    /** A panel holds a single space, so wrapping does not apply to it. */
    static void wrapText(TextDisplay display, MenuLayout layout) {
       if (layout.isPanelLayout()) return;
