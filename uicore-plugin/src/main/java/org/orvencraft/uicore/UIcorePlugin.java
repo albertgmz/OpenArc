@@ -54,14 +54,10 @@ import com.github.retrooper.packetevents.event.PacketSendEvent;
 import com.github.retrooper.packetevents.netty.channel.ChannelHelper;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Client;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
-import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
-import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAnimation;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientHeldItemChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerAcknowledgeBlockChanges;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerHeldItemChange;
-import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerMultiBlockChange;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerPositionAndRotation;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientPlayerRotation;
 import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientSpectate;
@@ -436,6 +432,8 @@ public class UIcorePlugin extends JavaPlugin {
             view.basePose = view.frame.pose();
             resetCameraEdgePan(player);
          }
+         MenuClientView clientView = menuClientViews.get(player.getUniqueId());
+         if (clientView != null) clientView.settle();
          if (view != null && chunkLoaderManager != null) chunkLoaderManager.releaseRoute(view.lease);
          if (closeMenu) stopCursor(player, true);
       }
@@ -2235,6 +2233,8 @@ public class UIcorePlugin extends JavaPlugin {
                    reconcileMenuContent(player, getCurrentPlayerMenu(player));
                 tickMenuZoom(player);
                 tickDiggingInput(player);
+                MenuClientView clientView = menuClientViews.get(playerId);
+                if (clientView != null && (tick % 5) == 0) clientView.refreshBlock();
                 tickDrag(player);
                 if ((tick % 10) == 0) tickMenuDebug(player);
                 if (!isCutsceneUiFrozen(player)) this.tickDynamicMenuPositions(player);
@@ -3883,13 +3883,14 @@ public class UIcorePlugin extends JavaPlugin {
                ? new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerAbilities(
                   false, false, false, true, var1.getFlySpeed() / 2f, var1.getWalkSpeed() / 2f)
                : null;
+            Location eye = ((org.bukkit.entity.LivingEntity)var2).getEyeLocation();
             var clientView = new MenuClientView(packets -> ChannelHelper.runInEventLoop(user.getChannel(), () -> {
                user.writePacketSilently(new WrapperPlayServerBundle());
                packets.forEach(user::writePacketSilently);
                user.writePacketSilently(new WrapperPlayServerBundle());
                user.flushPackets();
-            }), diggingAbilities);
-            Location eye = ((org.bukkit.entity.LivingEntity)var2).getEyeLocation();
+            }), diggingAbilities, position -> restoreClientBlock(var1,
+               new Location(eye.getWorld(), position.getX(), position.getY(), position.getZ())));
             if (digging) {
                var1.hideEntity(this, var2);
                openDiggingInput(var1, eye);
@@ -4795,38 +4796,23 @@ public class UIcorePlugin extends JavaPlugin {
       player.sendBlockChange(location, Material.BARRIER.createBlockData());
    }
 
-   private void keepDiggingBlock(PacketSendEvent event, DiggingInput input) {
-      if (event.getPacketType() == Server.BLOCK_CHANGE) {
-         var packet = new WrapperPlayServerBlockChange(event);
-         if (input.position().equals(packet.getBlockPosition())) {
-            packet.setBlockState(WrappedBlockState.getDefaultState(StateTypes.BARRIER));
-            event.markForReEncode(true);
-         }
-      } else if (event.getPacketType() == Server.MULTI_BLOCK_CHANGE) {
-         var packet = new WrapperPlayServerMultiBlockChange(event);
-         var pos = input.position();
-         for (var block : packet.getBlocks()) {
-            if (block.getX() == pos.getX() && block.getY() == pos.getY() && block.getZ() == pos.getZ()) {
-               block.setBlockState(WrappedBlockState.getDefaultState(StateTypes.BARRIER));
-               event.markForReEncode(true);
-               break;
-            }
-         }
-      }
-   }
-
    private void closeDiggingInput(Player player) {
       DiggingInput input = diggingInputs.remove(player.getUniqueId());
-      if (input == null || !player.isOnline() || !player.getWorld().equals(input.location().getWorld())) return;
+      if (input != null) restoreClientBlock(player, input.location());
+   }
+
+   private void restoreClientBlock(Player player, Location location) {
+      if (!player.isOnline() || !player.getWorld().equals(location.getWorld())) return;
       Runnable restore = () -> {
-         var data = input.location().getBlock().getBlockData();
+         var data = location.getBlock().getBlockData();
          org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, player, () -> {
-            if (player.isOnline() && player.getWorld().equals(input.location().getWorld()))
-               player.sendBlockChange(input.location(), resolveClientBlock(player.getUniqueId(), input.location(), data));
+            if (player.isOnline() && player.getWorld().equals(location.getWorld()))
+               player.sendBlockChange(location, resolveClientBlock(player.getUniqueId(), location, data));
          });
       };
-      org.orvencraft.uicore.scheduler.CleanupTasks.region(this, input.location(), restore);
+      org.orvencraft.uicore.scheduler.CleanupTasks.region(this, location, restore);
    }
+
    private void tickDiggingInput(Player player) {
       DiggingInput input = diggingInputs.get(player.getUniqueId());
       if (input == null) return;
@@ -5105,7 +5091,7 @@ public class UIcorePlugin extends JavaPlugin {
          @Override public void onPacketSend(PacketSendEvent event) {
             if (!(event.getPlayer() instanceof Player player)) return;
             DiggingInput digging = diggingInputs.get(player.getUniqueId());
-            if (digging != null) keepDiggingBlock(event, digging);
+            if (digging != null) MenuClientView.keepBarrier(event, digging.position());
             if (event.getPacketType() == Server.HELD_ITEM_CHANGE) {
                ZoomState zoom = menuZooms.get(player.getUniqueId());
                if (zoom != null) zoom.clientSlot.set(new WrapperPlayServerHeldItemChange(event).getSlot());
@@ -5411,6 +5397,9 @@ public class UIcorePlugin extends JavaPlugin {
    public BlockData resolveClientBlock(UUID playerId, Location location, BlockData actual) {
       DiggingInput digging = diggingInputs.get(playerId);
       if (digging != null && digging.location().equals(location)) return Material.BARRIER.createBlockData();
+      MenuClientView clientView = menuClientViews.get(playerId);
+      if (clientView != null && clientView.holdsBlock(location.getBlockX(), location.getBlockY(), location.getBlockZ()))
+         return Material.BARRIER.createBlockData();
       BlockData preview = schematicPreviewManager == null ? null : schematicPreviewManager.blockAt(playerId, location);
       if (preview != null) return preview;
       return isClientHiddenBlock(playerId, location) ? Material.AIR.createBlockData() : actual;

@@ -1,12 +1,18 @@
 package org.orvencraft.uicore.camera;
 
+import com.github.retrooper.packetevents.PacketEvents;
 import com.github.retrooper.packetevents.event.PacketSendEvent;
+import com.github.retrooper.packetevents.manager.server.ServerVersion;
+import com.github.retrooper.packetevents.protocol.attribute.Attributes;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
+import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
+import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.util.Vector3d;
+import com.github.retrooper.packetevents.util.Vector3i;
 import com.github.retrooper.packetevents.wrapper.PacketWrapper;
 import com.github.retrooper.packetevents.wrapper.play.server.*;
 import org.orvencraft.uicore.cutscene.model.CameraPose;
@@ -26,6 +32,8 @@ import java.util.function.Consumer;
 public final class MenuClientView {
    private static final AtomicInteger IDS = new AtomicInteger(-2_000_000_000);
    private static final int SPECTATOR = 3;
+   private static final byte INVISIBLE_GLIDING = (byte)(0x20 | 0x80), NO_AI = 0x01;
+   private static final double MIN_SCALE = 0.0625, CAMERA_EYE_HEIGHT = 0.13 * MIN_SCALE;
    private final int cameraId = IDS.getAndIncrement(), receiverId = IDS.getAndIncrement();
    private final UUID cameraUuid = UUID.randomUUID(), receiverUuid = UUID.randomUUID();
    private final Consumer<List<PacketWrapper<?>>> output;
@@ -33,13 +41,25 @@ public final class MenuClientView {
    private final Set<Integer> knownVisuals = ConcurrentHashMap.newKeySet();
    private volatile boolean synchronizedFrames;
    private volatile boolean closed;
+   private volatile boolean cutscene;
+   private volatile Vector3i cameraBlock;
+   private boolean displayCamera;
+   private CameraPose cameraPose;
    private final WrapperPlayServerPlayerAbilities diggingAbilities;
+   private final Consumer<Vector3i> restoreBlock;
 
    public MenuClientView(Consumer<List<PacketWrapper<?>>> output) { this(output, null); }
 
    public MenuClientView(Consumer<List<PacketWrapper<?>>> output, WrapperPlayServerPlayerAbilities diggingAbilities) {
+      this(output, diggingAbilities, position -> { });
+   }
+
+   /** The restorer sends the real block of a position that this view no longer holds. */
+   public MenuClientView(Consumer<List<PacketWrapper<?>>> output, WrapperPlayServerPlayerAbilities diggingAbilities,
+      Consumer<Vector3i> restoreBlock) {
       this.output = output;
       this.diggingAbilities = diggingAbilities;
+      this.restoreBlock = restoreBlock;
    }
 
    public boolean acceptsClick(UUID target) { return !closed && receiverUuid.equals(target); }
@@ -51,8 +71,10 @@ public final class MenuClientView {
 
    public void open(CameraPose pose, MenuClientView previous) {
       var packets = new ArrayList<PacketWrapper<?>>();
-      packets.add(spawn(cameraId, cameraUuid, EntityTypes.ITEM_DISPLAY, pose));
-      packets.add(interpolation(cameraId));
+      cameraPose = pose;
+      cameraBlock = blockAt(pose);
+      packets.add(barrier(cameraBlock));
+      spawnCamera(packets);
       // The vanilla spectator client sends a spectate request on left click only when
       // its ray hits an entity. Enclose the viewpoint in a non-rendered Interaction.
       if (diggingAbilities == null) packets.add(spawn(receiverId, receiverUuid, EntityTypes.INTERACTION, receiverPose(pose)));
@@ -66,11 +88,22 @@ public final class MenuClientView {
       // Remove the previous view after the switch, without briefly showing the gameplay HUD.
       if (previous != null) packets.add(previous.retire());
       send(packets);
+      if (previous != null) previous.releaseBlock(cameraBlock);
    }
 
    public void beginFrames(Iterable<Integer> existingVisuals) {
       existingVisuals.forEach(id -> { visuals.add(id); knownVisuals.add(id); });
       synchronizedFrames = true;
+      cutscene = true;
+   }
+
+   /** Return to the living camera when a cutscene stops moving it. */
+   public void settle() {
+      cutscene = false;
+      if (closed || !displayCamera) return;
+      var packets = new ArrayList<PacketWrapper<?>>();
+      replaceCamera(packets);
+      send(packets);
    }
 
    public void track(int id) { if (synchronizedFrames) visuals.add(id); }
@@ -81,7 +114,7 @@ public final class MenuClientView {
    }
 
    /** Resume ordinary tracker updates when switching to a menu without a cutscene. */
-   public void endFrames() { synchronizedFrames = false; visuals.clear(); knownVisuals.clear(); }
+   public void endFrames() { synchronizedFrames = false; visuals.clear(); knownVisuals.clear(); settle(); }
 
    public void render(CameraPose camera, Map<Integer, CameraPose> positions) {
       if (closed) return;
@@ -92,15 +125,38 @@ public final class MenuClientView {
             packets.add(teleport(id, pose));
          }
       });
-      packets.add(teleport(cameraId, camera));
+      if (displayCamera != cutscene) replaceCamera(packets);
+      cameraPose = camera;
+      packets.add(teleport(cameraId, cameraBase()));
+      if (!displayCamera) packets.add(headLook());
       if (diggingAbilities == null) packets.add(teleport(receiverId, receiverPose(camera)));
+      Vector3i left = cameraBlock;
+      cameraBlock = blockAt(camera);
+      boolean crossed = !cameraBlock.equals(left);
+      if (crossed) packets.add(barrier(cameraBlock));
       send(packets);
+      if (crossed) restoreBlock.accept(left);
+   }
+
+   /** Chunk data that arrives after the view opened replaces the barrier. */
+   public void refreshBlock() { if (!closed) send(List.of(barrier(cameraBlock))); }
+
+   public boolean holdsBlock(int x, int y, int z) {
+      Vector3i held = cameraBlock;
+      return held != null && held.getX() == x && held.getY() == y && held.getZ() == z;
+   }
+
+   private void releaseBlock(Vector3i stillHeld) {
+      Vector3i held = cameraBlock;
+      cameraBlock = null;
+      if (held != null && !held.equals(stillHeld)) restoreBlock.accept(held);
    }
 
    public synchronized void close(int playerId, int gameMode) {
       if (closed) return;
       output.accept(List.of(new WrapperPlayServerCamera(playerId),
          new WrapperPlayServerChangeGameState(WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE, gameMode), retire()));
+      releaseBlock(null);
    }
 
    private synchronized WrapperPlayServerDestroyEntities retire() {
@@ -115,6 +171,7 @@ public final class MenuClientView {
    /** Runs on the packet thread; uses immutable values/IDs, never Bukkit entity access. */
    public void filter(PacketSendEvent event) {
       if (closed) return;
+      keepBarrier(event, cameraBlock);
       var type = event.getPacketType();
       if (type == Server.CAMERA) {
          new WrapperPlayServerCamera(event).setCameraId(cameraId);
@@ -163,6 +220,28 @@ public final class MenuClientView {
       }
    }
 
+   /** Runs on the packet thread; server updates must not remove a client-only barrier. */
+   public static void keepBarrier(PacketSendEvent event, Vector3i position) {
+      if (event.getPacketType() == Server.BLOCK_CHANGE) {
+         if (keepBarrier(new WrapperPlayServerBlockChange(event), position)) event.markForReEncode(true);
+      } else if (event.getPacketType() == Server.MULTI_BLOCK_CHANGE) {
+         if (keepBarrier(new WrapperPlayServerMultiBlockChange(event), position)) event.markForReEncode(true);
+      }
+   }
+
+   static boolean keepBarrier(WrapperPlayServerBlockChange packet, Vector3i position) {
+      if (!packet.getBlockPosition().equals(position)) return false;
+      packet.setBlockState(WrappedBlockState.getDefaultState(StateTypes.BARRIER));
+      return true;
+   }
+
+   static boolean keepBarrier(WrapperPlayServerMultiBlockChange packet, Vector3i position) {
+      for (var block : packet.getBlocks()) if (new Vector3i(block.getX(), block.getY(), block.getZ()).equals(position)) {
+         block.setBlockState(WrappedBlockState.getDefaultState(StateTypes.BARRIER));
+         return true;
+      }
+      return false;
+   }
 
    private int movementEntityId(PacketSendEvent event) {
       var type = event.getPacketType();
@@ -177,6 +256,56 @@ public final class MenuClientView {
    }
 
    private void send(List<PacketWrapper<?>> packets) { if (!closed) output.accept(List.copyOf(packets)); }
+
+   private void replaceCamera(List<PacketWrapper<?>> packets) {
+      spawnCamera(packets);
+      packets.add(new WrapperPlayServerCamera(cameraId));
+   }
+
+   /**
+    * Shoulder and third-person views only follow the server's rotation for a living camera, and a gliding one
+    * cannot be turned with the mouse. Living entities take three ticks to move, so cutscenes use a display.
+    */
+   private void spawnCamera(List<PacketWrapper<?>> packets) {
+      displayCamera = cutscene;
+      packets.add(spawn(cameraId, cameraUuid, displayCamera ? EntityTypes.ITEM_DISPLAY : EntityTypes.SILVERFISH, cameraBase()));
+      if (displayCamera) {
+         packets.add(interpolation(cameraId));
+         return;
+      }
+      packets.add(new WrapperPlayServerEntityMetadata(cameraId, List.of(
+         new EntityData<>(0, EntityDataTypes.BYTE, INVISIBLE_GLIDING),
+         new EntityData<>(4, EntityDataTypes.BOOLEAN, true),
+         new EntityData<>(5, EntityDataTypes.BOOLEAN, true),
+         new EntityData<>(15, EntityDataTypes.BYTE, NO_AI))));
+      packets.add(cameraAttributes());
+      packets.add(headLook());
+   }
+
+   /** Spectators see invisible mobs as translucent; the smallest scale fits inside the near plane. */
+   private WrapperPlayServerUpdateAttributes cameraAttributes() {
+      var properties = new ArrayList<WrapperPlayServerUpdateAttributes.Property>();
+      properties.add(new WrapperPlayServerUpdateAttributes.Property(Attributes.SCALE, MIN_SCALE, new ArrayList<>()));
+      if (PacketEvents.getAPI().getServerManager().getVersion().isNewerThanOrEquals(ServerVersion.V_1_21_6))
+         properties.add(new WrapperPlayServerUpdateAttributes.Property(Attributes.CAMERA_DISTANCE, 0, new ArrayList<>()));
+      return new WrapperPlayServerUpdateAttributes(cameraId, properties);
+   }
+
+   /** Entity position that puts the eyes of the camera on the requested pose. */
+   private CameraPose cameraBase() {
+      double eyeHeight = displayCamera ? 0 : CAMERA_EYE_HEIGHT;
+      return new CameraPose(cameraPose.world(), cameraPose.x(), cameraPose.y() - eyeHeight, cameraPose.z(), cameraPose.yaw(), cameraPose.pitch());
+   }
+
+   private WrapperPlayServerEntityHeadLook headLook() { return new WrapperPlayServerEntityHeadLook(cameraId, (float)cameraPose.yaw()); }
+
+   private static Vector3i blockAt(CameraPose pose) {
+      return new Vector3i((int)Math.floor(pose.x()), (int)Math.floor(pose.y()), (int)Math.floor(pose.z()));
+   }
+   /** Views that pull the camera back stop at the first collision; a barrier around the eyes leaves them no distance. */
+   private static WrapperPlayServerBlockChange barrier(Vector3i position) {
+      return new WrapperPlayServerBlockChange(position, WrappedBlockState.getDefaultState(StateTypes.BARRIER));
+   }
    private static CameraPose receiverPose(CameraPose pose) {
       // Keep the entity's origin near the viewpoint too: the client searches
       // nearby entity sections before checking bounding-box intersections.
