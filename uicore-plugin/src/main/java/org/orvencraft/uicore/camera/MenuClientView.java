@@ -8,6 +8,7 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.data.EntityDataTypes;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.packettype.PacketType.Play.Server;
+import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.teleport.RelativeFlag;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
@@ -46,19 +47,21 @@ public final class MenuClientView {
    private boolean displayCamera;
    private CameraPose cameraPose;
    private final WrapperPlayServerPlayerAbilities diggingAbilities;
+   private final UUID viewer;
    private final Consumer<Vector3i> restoreBlock;
 
    public MenuClientView(Consumer<List<PacketWrapper<?>>> output) { this(output, null); }
 
    public MenuClientView(Consumer<List<PacketWrapper<?>>> output, WrapperPlayServerPlayerAbilities diggingAbilities) {
-      this(output, diggingAbilities, position -> { });
+      this(output, diggingAbilities, null, position -> { });
    }
 
    /** The restorer sends the real block of a position that this view no longer holds. */
    public MenuClientView(Consumer<List<PacketWrapper<?>>> output, WrapperPlayServerPlayerAbilities diggingAbilities,
-      Consumer<Vector3i> restoreBlock) {
+      UUID viewer, Consumer<Vector3i> restoreBlock) {
       this.output = output;
       this.diggingAbilities = diggingAbilities;
+      this.viewer = viewer;
       this.restoreBlock = restoreBlock;
    }
 
@@ -82,6 +85,7 @@ public final class MenuClientView {
          new EntityData<>(8, EntityDataTypes.FLOAT, 16.0F),
          new EntityData<>(9, EntityDataTypes.FLOAT, 2.0F),
          new EntityData<>(10, EntityDataTypes.BOOLEAN, true))));
+      if (viewer != null) packets.add(viewerMode(SPECTATOR));
       packets.add(new WrapperPlayServerChangeGameState(WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE, SPECTATOR));
       if (diggingAbilities != null) packets.add(diggingAbilities);
       packets.add(new WrapperPlayServerCamera(cameraId));
@@ -154,8 +158,10 @@ public final class MenuClientView {
 
    public synchronized void close(int playerId, int gameMode) {
       if (closed) return;
-      output.accept(List.of(new WrapperPlayServerCamera(playerId),
+      var packets = new ArrayList<PacketWrapper<?>>(List.of(new WrapperPlayServerCamera(playerId),
          new WrapperPlayServerChangeGameState(WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE, gameMode), retire()));
+      if (viewer != null) packets.add(viewerMode(gameMode));
+      output.accept(List.copyOf(packets));
       releaseBlock(null);
    }
 
@@ -173,7 +179,9 @@ public final class MenuClientView {
       if (closed) return;
       keepBarrier(event, cameraBlock);
       var type = event.getPacketType();
-      if (type == Server.CAMERA) {
+      if (type == Server.PLAYER_INFO_UPDATE) {
+         if (keepSpectator(new WrapperPlayServerPlayerInfoUpdate(event))) event.markForReEncode(true);
+      } else if (type == Server.CAMERA) {
          new WrapperPlayServerCamera(event).setCameraId(cameraId);
          event.markForReEncode(true);
       } else if (type == Server.CHANGE_GAME_STATE) {
@@ -218,6 +226,16 @@ public final class MenuClientView {
          int id = movementEntityId(event);
          if (visuals.contains(id)) event.setCancelled(true);
       }
+   }
+
+   boolean keepSpectator(WrapperPlayServerPlayerInfoUpdate packet) {
+      if (!packet.getActions().contains(WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_GAME_MODE)) return false;
+      boolean changed = false;
+      for (var entry : packet.getEntries()) if (entry.getProfileId().equals(viewer)) {
+         entry.setGameMode(GameMode.SPECTATOR);
+         changed = true;
+      }
+      return changed;
    }
 
    /** Runs on the packet thread; server updates must not remove a client-only barrier. */
@@ -298,6 +316,13 @@ public final class MenuClientView {
    }
 
    private WrapperPlayServerEntityHeadLook headLook() { return new WrapperPlayServerEntityHeadLook(cameraId, (float)cameraPose.yaw()); }
+
+   /** Client mods read the spectator state of the player from the tab list, not from the game mode event. */
+   private WrapperPlayServerPlayerInfoUpdate viewerMode(int gameMode) {
+      var entry = new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(viewer);
+      entry.setGameMode(GameMode.getById(gameMode));
+      return new WrapperPlayServerPlayerInfoUpdate(WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_GAME_MODE, List.of(entry));
+   }
 
    private static Vector3i blockAt(CameraPose pose) {
       return new Vector3i((int)Math.floor(pose.x()), (int)Math.floor(pose.y()), (int)Math.floor(pose.z()));

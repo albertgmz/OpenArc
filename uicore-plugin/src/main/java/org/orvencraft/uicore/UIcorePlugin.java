@@ -3889,14 +3889,11 @@ public class UIcorePlugin extends JavaPlugin {
                packets.forEach(user::writePacketSilently);
                user.writePacketSilently(new WrapperPlayServerBundle());
                user.flushPackets();
-            }), diggingAbilities, position -> restoreClientBlock(var1,
+            }), diggingAbilities, var1.getUniqueId(), position -> restoreClientBlock(var1,
                new Location(eye.getWorld(), position.getX(), position.getY(), position.getZ())));
-            if (digging) {
-               var1.hideEntity(this, var2);
-               openDiggingInput(var1, eye);
-            } else {
-               var1.showEntity(this, var2);
-            }
+            // The client looks through its own camera and, as a spectator, would see this invisible carrier.
+            var1.hideEntity(this, var2);
+            if (digging) openDiggingInput(var1, eye);
             MenuClientView previous = menuClientViews.put(var1.getUniqueId(), clientView);
             clientView.open(cameraPose(eye), previous);
             return;

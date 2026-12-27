@@ -13,6 +13,7 @@ import com.github.retrooper.packetevents.protocol.entity.data.EntityData;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityType;
 import com.github.retrooper.packetevents.protocol.entity.type.EntityTypes;
 import com.github.retrooper.packetevents.protocol.player.ClientVersion;
+import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.world.states.WrappedBlockState;
 import com.github.retrooper.packetevents.protocol.world.states.type.StateTypes;
 import com.github.retrooper.packetevents.util.Vector3i;
@@ -27,6 +28,7 @@ import org.orvencraft.uicore.cutscene.model.CameraPose;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,6 +37,7 @@ class MenuCameraEntityTest {
    private static final double EYE_HEIGHT = 0.13 * 0.0625;
    private static final CameraPose POSE = new CameraPose("world", 30.5, 80.25, -40.5, 90, 25);
    private static final Vector3i BLOCK = new Vector3i(30, 80, -41);
+   private static final UUID VIEWER = UUID.randomUUID();
    private static PacketEventsAPI<?> previousApi;
    private static ServerVersion version;
 
@@ -201,7 +204,28 @@ class MenuCameraEntityTest {
       assertFalse(MenuClientView.keepBarrier(packet, new Vector3i(29, 80, -41)));
    }
 
-   private MenuClientView view() { return new MenuClientView(sent::add, null, restored::add); }
+   @Test void theClientBelievesItsPlayerIsASpectatorOnlyWhileTheViewIsOpen() {
+      var view = view();
+      view.open(POSE);
+      assertEquals(GameMode.SPECTATOR, viewerMode(sent.get(0)));
+      view.close(42, 2);
+      assertEquals(GameMode.ADVENTURE, viewerMode(sent.get(1)));
+   }
+
+   @Test void serverPlayerInfoKeepsTheViewerAsSpectatorAndOthersAsTheyAre() {
+      var view = view();
+      view.open(POSE);
+      var other = UUID.randomUUID();
+      var packet = new WrapperPlayServerPlayerInfoUpdate(
+         WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_GAME_MODE, List.of(info(VIEWER), info(other)));
+      assertTrue(view.keepSpectator(packet));
+      assertEquals(List.of(GameMode.SPECTATOR, GameMode.SURVIVAL),
+         packet.getEntries().stream().map(WrapperPlayServerPlayerInfoUpdate.PlayerInfo::getGameMode).toList());
+      assertFalse(view.keepSpectator(new WrapperPlayServerPlayerInfoUpdate(
+         WrapperPlayServerPlayerInfoUpdate.Action.UPDATE_LATENCY, List.of(info(VIEWER)))));
+   }
+
+   private MenuClientView view() { return new MenuClientView(sent::add, null, VIEWER, restored::add); }
    private static CameraPose at(double x, double y, double z) { return new CameraPose("world", x, y, z, 90, 25); }
 
    private static <T> List<T> packets(List<PacketWrapper<?>> frame, Class<T> type) {
@@ -231,5 +255,15 @@ class MenuCameraEntityTest {
       return packets(frame, WrapperPlayServerBlockChange.class).stream()
          .filter(packet -> packet.getBlockState().getType() == StateTypes.BARRIER)
          .map(WrapperPlayServerBlockChange::getBlockPosition).toList();
+   }
+   private static GameMode viewerMode(List<PacketWrapper<?>> frame) {
+      var entry = packets(frame, WrapperPlayServerPlayerInfoUpdate.class).get(0).getEntries().get(0);
+      assertEquals(VIEWER, entry.getProfileId());
+      return entry.getGameMode();
+   }
+   private static WrapperPlayServerPlayerInfoUpdate.PlayerInfo info(UUID id) {
+      var entry = new WrapperPlayServerPlayerInfoUpdate.PlayerInfo(id);
+      entry.setGameMode(GameMode.SURVIVAL);
+      return entry;
    }
 }
