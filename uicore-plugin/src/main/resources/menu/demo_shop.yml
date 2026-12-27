@@ -1,0 +1,673 @@
+# Item shop made of panels. Copy it to the menu folder and run: /uicore run demo_shop
+# Vanilla items only. The prices and the balance are plain text: connect your own economy to the card commands.
+demo_shop:
+  hide-menu-for-other-player: true
+  hide-player-for-other-player: true
+  hide-other-players: false
+  can-damaged: false
+  permission: ""
+  camera-position: { type: player, anchor: eyes, distance: 1.5 }
+  # Draws everything close to the eyes, so rain and mobs do not cover the menu.
+  view-scale: 0.08
+  npc: { enabled: false }
+  layout:
+    # Window
+    window:
+      type: panel
+      x: 0
+      y: 0
+      z: 3.6
+      width: 4.3
+      height: 2.52
+      color: "#F2131522"
+      pointer-events: false
+      border: { color: "#2B2F4A", thickness: 0.02 }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 1 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    header:
+      type: panel
+      x: 0
+      y: 1.08
+      z: 3.58
+      width: 4.3
+      height: 0.36
+      color: "#1420FF"
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 1 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    title:
+      name: "<white><bold>ITEM SHOP"
+      x: -1.45
+      y: 0.984
+      z: 3.52
+      text-size: 0.7
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 2 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    coin:
+      type: item
+      material: GOLD_NUGGET
+      x: 1.27
+      y: 1.08
+      z: 3.52
+      scale: 0.2
+      transform: gui
+      billboard: center
+      rotate: false
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 2 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    balance:
+      name: "<#F4D35E><bold>1,280"
+      x: 1.7
+      y: 0.984
+      z: 3.52
+      text-size: 0.7
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 2 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    # Tabs. Each one highlights itself and stores its name, which the cards read in visible-if.
+    tab_all:
+      type: panel
+      x: -1.73
+      y: 0.74
+      z: 3.56
+      width: 0.56
+      height: 0.18
+      color: "#1C1F31"
+      initial-state: "on"
+      states:
+        "on": { color: "#AEF2A8" }
+        "off": { color: "#1C1F31" }
+      command: ["[state] tab all"]
+      set-states: { tab_all: "on", label_all: "on", tab_weapons: "off", label_weapons: "off", tab_tools: "off", label_tools: "off", tab_rare: "off", label_rare: "off" }
+      pressed-style: { scale: 0.95 }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 2 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    label_all:
+      name: "All"
+      x: -1.73
+      y: 0.688
+      z: 3.52
+      text-size: 0.38
+      pointer-events: false
+      initial-state: "on"
+      states:
+        "on": { text: "<#10131F>All" }
+        "off": { text: "<#9AA3B8>All" }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 2 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    tab_weapons:
+      type: panel
+      x: -1.13
+      y: 0.74
+      z: 3.56
+      width: 0.56
+      height: 0.18
+      color: "#1C1F31"
+      initial-state: "off"
+      states:
+        "on": { color: "#AEF2A8" }
+        "off": { color: "#1C1F31" }
+      command: ["[state] tab weapons"]
+      set-states: { tab_all: "off", label_all: "off", tab_weapons: "on", label_weapons: "on", tab_tools: "off", label_tools: "off", tab_rare: "off", label_rare: "off" }
+      pressed-style: { scale: 0.95 }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 3 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    label_weapons:
+      name: "Weapons"
+      x: -1.13
+      y: 0.688
+      z: 3.52
+      text-size: 0.38
+      pointer-events: false
+      initial-state: "off"
+      states:
+        "on": { text: "<#10131F>Weapons" }
+        "off": { text: "<#9AA3B8>Weapons" }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 3 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    tab_tools:
+      type: panel
+      x: -0.53
+      y: 0.74
+      z: 3.56
+      width: 0.56
+      height: 0.18
+      color: "#1C1F31"
+      initial-state: "off"
+      states:
+        "on": { color: "#AEF2A8" }
+        "off": { color: "#1C1F31" }
+      command: ["[state] tab tools"]
+      set-states: { tab_all: "off", label_all: "off", tab_weapons: "off", label_weapons: "off", tab_tools: "on", label_tools: "on", tab_rare: "off", label_rare: "off" }
+      pressed-style: { scale: 0.95 }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    label_tools:
+      name: "Tools"
+      x: -0.53
+      y: 0.688
+      z: 3.52
+      text-size: 0.38
+      pointer-events: false
+      initial-state: "off"
+      states:
+        "on": { text: "<#10131F>Tools" }
+        "off": { text: "<#9AA3B8>Tools" }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    tab_rare:
+      type: panel
+      x: 0.07
+      y: 0.74
+      z: 3.56
+      width: 0.56
+      height: 0.18
+      color: "#1C1F31"
+      initial-state: "off"
+      states:
+        "on": { color: "#AEF2A8" }
+        "off": { color: "#1C1F31" }
+      command: ["[state] tab rare"]
+      set-states: { tab_all: "off", label_all: "off", tab_weapons: "off", label_weapons: "off", tab_tools: "off", label_tools: "off", tab_rare: "on", label_rare: "on" }
+      pressed-style: { scale: 0.95 }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    label_rare:
+      name: "Rare"
+      x: 0.07
+      y: 0.688
+      z: 3.52
+      text-size: 0.38
+      pointer-events: false
+      initial-state: "off"
+      states:
+        "on": { text: "<#10131F>Rare" }
+        "off": { text: "<#9AA3B8>Rare" }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    # Cards. The item, name and price belong to their card and let the pointer through to it.
+    card_sword:
+      type: panel
+      x: -1.53
+      y: 0.17
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: tools } }, { state: { tab: rare } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Diamond Sword <#F4D35E>-120"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 3 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_sword:
+      type: item
+      parent: card_sword
+      material: DIAMOND_SWORD
+      x: 0.103
+      y: 0.1
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 3 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_sword:
+      parent: card_sword
+      name: "<white>Diamond Sword"
+      x: 0.013
+      y: -0.239
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 3 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_sword:
+      parent: card_sword
+      name: "<#F4D35E>120"
+      x: 0.013
+      y: -0.368
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 3 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_pickaxe:
+      type: panel
+      x: -0.51
+      y: 0.17
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: weapons } }, { state: { tab: rare } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Netherite Pick <#F4D35E>-480"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_pickaxe:
+      type: item
+      parent: card_pickaxe
+      material: NETHERITE_PICKAXE
+      x: 0.034
+      y: 0.1
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_pickaxe:
+      parent: card_pickaxe
+      name: "<white>Netherite Pick"
+      x: 0.004
+      y: -0.239
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_pickaxe:
+      parent: card_pickaxe
+      name: "<#F4D35E>480"
+      x: 0.004
+      y: -0.368
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_apple:
+      type: panel
+      x: 0.51
+      y: 0.17
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: weapons } }, { state: { tab: tools } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Golden Apple <#F4D35E>-60"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_apple:
+      type: item
+      parent: card_apple
+      material: GOLDEN_APPLE
+      x: -0.034
+      y: 0.1
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_apple:
+      parent: card_apple
+      name: "<white>Golden Apple"
+      x: -0.004
+      y: -0.239
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_apple:
+      parent: card_apple
+      name: "<#F4D35E>60"
+      x: -0.004
+      y: -0.368
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_elytra:
+      type: panel
+      x: 1.53
+      y: 0.17
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: weapons } }, { state: { tab: tools } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Elytra <#F4D35E>-400"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 6 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_elytra:
+      type: item
+      parent: card_elytra
+      material: ELYTRA
+      x: -0.103
+      y: 0.1
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 6 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_elytra:
+      parent: card_elytra
+      name: "<white>Elytra"
+      x: -0.013
+      y: -0.239
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 6 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_elytra:
+      parent: card_elytra
+      name: "<#F4D35E>400"
+      x: -0.013
+      y: -0.368
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 6 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_totem:
+      type: panel
+      x: -1.53
+      y: -0.71
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: weapons } }, { state: { tab: tools } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Totem <#F4D35E>-350"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 7 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_totem:
+      type: item
+      parent: card_totem
+      material: TOTEM_OF_UNDYING
+      x: 0.103
+      y: 0.16
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 7 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_totem:
+      parent: card_totem
+      name: "<white>Totem"
+      x: 0.013
+      y: -0.232
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 7 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_totem:
+      parent: card_totem
+      name: "<#F4D35E>350"
+      x: 0.013
+      y: -0.361
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 7 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_trident:
+      type: panel
+      x: -0.51
+      y: -0.71
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: tools } }, { state: { tab: rare } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Trident <#F4D35E>-300"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 8 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_trident:
+      type: item
+      parent: card_trident
+      material: TRIDENT
+      x: 0.034
+      y: 0.16
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 8 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_trident:
+      parent: card_trident
+      name: "<white>Trident"
+      x: 0.004
+      y: -0.232
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 8 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_trident:
+      parent: card_trident
+      name: "<#F4D35E>300"
+      x: 0.004
+      y: -0.361
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 8 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_pearl:
+      type: panel
+      x: 0.51
+      y: -0.71
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: weapons } }, { state: { tab: rare } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Ender Pearl <#F4D35E>-25"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 9 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_pearl:
+      type: item
+      parent: card_pearl
+      material: ENDER_PEARL
+      x: -0.034
+      y: 0.16
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 9 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_pearl:
+      parent: card_pearl
+      name: "<white>Ender Pearl"
+      x: -0.004
+      y: -0.232
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 9 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_pearl:
+      parent: card_pearl
+      name: "<#F4D35E>25"
+      x: -0.004
+      y: -0.361
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 9 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    card_book:
+      type: panel
+      x: 1.53
+      y: -0.71
+      z: 3.55
+      width: 0.96
+      height: 0.82
+      color: "#23263A"
+      border: { color: "#2E3350", thickness: 0.015 }
+      hover-color: "#3F5D55"
+      hover-border-color: "#AEF2A8"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.97 }
+      hover-sound: { name: "minecraft:ui.button.click", volume: 0.15, pitch: 1.8, cooldown: 5 }
+      visible-if: { not: { any: [{ state: { tab: weapons } }, { state: { tab: tools } }] } }
+      command: ["[actionbar] <#AEF2A8>Purchased: Enchanted Book <#F4D35E>-90"]
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 10 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    item_book:
+      type: item
+      parent: card_book
+      material: ENCHANTED_BOOK
+      x: -0.103
+      y: 0.16
+      z: -0.24
+      scale: 0.4
+      transform: gui
+      billboard: center
+      rotate: true
+      rotate-speed: 3
+      pointer-events: false
+      entrance-animation: { scale: 0.5, fade: true, duration: 4, delay: 10 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    name_book:
+      parent: card_book
+      name: "<white>Enchanted Book"
+      x: -0.013
+      y: -0.232
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 10 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    price_book:
+      parent: card_book
+      name: "<#F4D35E>90"
+      x: -0.013
+      y: -0.361
+      z: -0.03
+      text-size: 0.36
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 10 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    # Footer
+    tagline_mark:
+      type: panel
+      x: -2.13
+      y: -1.45
+      z: 3.58
+      width: 0.04
+      height: 0.26
+      color: "#AEF2A8"
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    tagline_back:
+      type: panel
+      x: -1.35
+      y: -1.45
+      z: 3.58
+      width: 1.52
+      height: 0.26
+      color: "#F2131522"
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    tagline:
+      name: "<white>Your shop. Your rules."
+      x: -1.35
+      y: -1.508
+      z: 3.52
+      text-size: 0.42
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    close:
+      type: panel
+      x: 1.8
+      y: -1.45
+      z: 3.58
+      width: 0.7
+      height: 0.26
+      color: "#3A2230"
+      border: { color: "#6B3A4A", thickness: 0.015 }
+      hover-color: "#8A3448"
+      hover-border-color: "#FCA5A5"
+      hover-style: { transition: { type: smooth, duration: 3 } }
+      pressed-style: { scale: 0.95 }
+      stop-menu:
+        enabled: true
+        teleport: { enabled: true, back-original: true }
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 4 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
+    close_label:
+      name: "<#FCA5A5>Close"
+      x: 1.8
+      y: -1.508
+      z: 3.52
+      text-size: 0.42
+      pointer-events: false
+      entrance-animation: { scale: 0.95, fade: true, duration: 5, delay: 5 }
+      exit-animation: { scale: 0.95, fade: true, duration: 3 }
