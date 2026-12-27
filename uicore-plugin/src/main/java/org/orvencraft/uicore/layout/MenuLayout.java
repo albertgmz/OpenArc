@@ -289,6 +289,7 @@ public class MenuLayout {
 
    public Color resolveBackgroundColor(Player player, boolean hovered) {
       if (!this.isPanelLayout()) return PanelStyle.TRANSPARENT;
+      if (hovered && this.panelStyle.hoverColor() != null) return this.panelStyle.hoverColor();
       ElementStateVariant variant = this.resolveElementStateVariant(player);
       return variant != null && variant.color() != null ? variant.color() : this.panelStyle.color();
    }

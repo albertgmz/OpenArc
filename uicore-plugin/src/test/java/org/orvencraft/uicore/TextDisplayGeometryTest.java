@@ -39,6 +39,15 @@ class TextDisplayGeometryTest {
       assertPoint(0.3F, 0.2F, TextDisplayGeometry.backgroundCenter(TextDisplayGeometry.panel(style(2, 1, 0.3, 0.2), 0, 0, 0)));
    }
 
+   @Test
+   void resizingKeepsThePanelAndItsBorderAroundTheSameAnchor() {
+      Transformation panel = TextDisplayGeometry.resize(TextDisplayGeometry.panel(style(2, 1, 0, 0), 0, 0, 0), 1.5F);
+      Transformation border = TextDisplayGeometry.resize(TextDisplayGeometry.panel(style(0.1, 1, 1.05, 0), 0, 0, 0), 1.5F);
+      assertPoint(-1.5F, -0.75F, matrix(panel).transformPosition(new Vector3f(LEFT, BOTTOM, 0)));
+      assertPoint(1.5F, 0.75F, matrix(panel).transformPosition(new Vector3f(RIGHT, TOP, 0)));
+      assertPoint(1.5F, -0.75F, matrix(border).transformPosition(new Vector3f(LEFT, BOTTOM, 0)));
+   }
+
    private static PanelStyle style(double width, double height, double offsetX, double offsetY) {
       return new PanelStyle(width, height, offsetX, offsetY, Color.WHITE, null);
    }

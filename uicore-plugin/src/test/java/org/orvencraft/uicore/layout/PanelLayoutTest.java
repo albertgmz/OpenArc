@@ -46,7 +46,9 @@ class PanelLayoutTest {
       "width: 1\nheight: 1\ncolor: '#12345'", "width: 1\nheight: 1\ncolor: '#112233'\nborder: '#FFFFFF'",
       "width: 1\nheight: 1\ncolor: '#112233'\nborder: {color: '#FFFFFF', thickness: 0}",
       "width: 1\nheight: 1\ncolor: '#112233'\nborder: {color: white}",
-      "width: 1\nheight: 1\ncolor: '#112233'\nstates: {active: {color: green}}"
+      "width: 1\nheight: 1\ncolor: '#112233'\nstates: {active: {color: green}}",
+      "width: 1\nheight: 1\ncolor: '#112233'\nhover-color: '#GG2233'",
+      "width: 1\nheight: 1\ncolor: '#112233'\nhover-border-color: white"
    })
    void rejectsBadValuesNamingTheElement(String yaml) {
       var error = assertThrows(IllegalArgumentException.class, () -> load("type: panel\n" + yaml));
@@ -69,6 +71,41 @@ class PanelLayoutTest {
       MenuLayout panel = load(CARD + "name: Long name\nstyle: {text: Other}\ntypewriter: {enabled: true}\n");
       assertEquals(Component.space(), panel.renderStyledComponent(null, "Long name", true, true, null));
       assertFalse(panel.isTypewriterEnabled());
+   }
+
+   @Test
+   void hoverColorsReplaceTheRestingOnes() throws Exception {
+      MenuLayout panel = load(CARD + "hover-color: '#803F5D55'\nborder: {color: '#FFFFFF'}\nhover-border-color: '#AFF0A8'\n");
+      assertEquals(CARD_COLOR, panel.resolveBackgroundColor(null, false));
+      assertEquals(Color.fromARGB(0x803F5D55), panel.resolveBackgroundColor(null, true));
+      for (MenuLayout part : panel.getPanelBorder()) {
+         assertEquals(Color.fromARGB(0xFFFFFFFF), part.resolveBackgroundColor(null, false));
+         assertEquals(Color.fromARGB(0xFFAFF0A8), part.resolveBackgroundColor(null, true));
+      }
+   }
+
+   @Test
+   void panelWithoutHoverColorsKeepsItsOwn() throws Exception {
+      MenuLayout panel = load(CARD + "border: {color: '#FFFFFF'}\n");
+      assertEquals(CARD_COLOR, panel.resolveBackgroundColor(null, true));
+      assertEquals(Color.fromARGB(0xFFFFFFFF), panel.getPanelBorder().get(0).resolveBackgroundColor(null, true));
+   }
+
+   @Test
+   void hoverBorderAloneIsInvisibleUntilHovered() throws Exception {
+      for (String border : List.of("", "border: {thickness: 0.03}\n")) {
+         MenuLayout panel = load(CARD + border + "hover-border-color: '#AFF0A8'\n");
+         assertEquals(4, panel.getPanelBorder().size());
+         assertEquals(0, panel.getPanelBorder().get(0).resolveBackgroundColor(null, false).getAlpha());
+         assertEquals(Color.fromARGB(0xFFAFF0A8), panel.getPanelBorder().get(0).resolveBackgroundColor(null, true));
+      }
+   }
+
+   @Test
+   void hoverColorWinsOverTheStateColor() throws Exception {
+      MenuLayout tab = load(CARD + "hover-color: '#112233'\nstates: {active: {color: '#AFF0A8'}}\n");
+      assertEquals(Color.fromARGB(0xFFAFF0A8), tab.resolveBackgroundColor(null, false));
+      assertEquals(Color.fromARGB(0xFF112233), tab.resolveBackgroundColor(null, true));
    }
 
    @Test

@@ -26,6 +26,12 @@ final class TextDisplayGeometry {
       return new Transformation(tilt.transform(translation), tilt, scale, new Quaternionf());
    }
 
+   /** Grows a panel from its anchor; its translation centers it, so it has to grow with the scale. */
+   static Transformation resize(Transformation transform, float factor) {
+      return new Transformation(new Vector3f(transform.getTranslation()).mul(factor), transform.getLeftRotation(),
+         new Vector3f(transform.getScale()).mul(factor), transform.getRightRotation());
+   }
+
    static Vector3f backgroundCenter(Transformation transform) {
       Vector3f center = new Vector3f(BACKGROUND_CENTER).mul(transform.getScale());
       return transform.getLeftRotation().transform(center).add(transform.getTranslation());

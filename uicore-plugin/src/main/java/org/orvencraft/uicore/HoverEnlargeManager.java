@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.ItemDisplay;
@@ -30,6 +31,7 @@ public class HoverEnlargeManager {
    private final UIcorePlugin plugin;
    private final Map<UUID, TextDisplay> enlargedTextDisplays = new ConcurrentHashMap<>();
    private final Map<UUID, Vector3f> originalScales = new ConcurrentHashMap<>();
+   private final Map<UUID, List<TextDisplay>> enlargedBorders = new ConcurrentHashMap<>();
    private final HoverSoundManager hoverSoundManager;
    private final Map<UUID, TextDisplay> currentHovered = new ConcurrentHashMap<>();
    private final Map<UUID, MenuLayout> currentHoveredLayout = new ConcurrentHashMap<>();
@@ -127,7 +129,7 @@ public class HoverEnlargeManager {
                               }
 
                               if (currentlyEnlarged != closestDisplay && closestLayout.isHoverEnlargeEnabled()) {
-                                 HoverEnlargeManager.this.enlargeTextDisplay(closestDisplay, closestLayout);
+                                 HoverEnlargeManager.this.enlargeElement(player, menuKey, closestDisplay, closestLayout);
                                  HoverEnlargeManager.this.enlargedTextDisplays.put(playerId, closestDisplay);
                               }
 
@@ -152,6 +154,20 @@ public class HoverEnlargeManager {
                }
    }
 
+   private void enlargeElement(Player player, String menuKey, TextDisplay display, MenuLayout layout) {
+      this.enlargeTextDisplay(display, layout);
+      List<TextDisplay> border = this.borderDisplays(player, menuKey, layout);
+      if (border.isEmpty()) return;
+      this.enlargedBorders.put(display.getUniqueId(), border);
+      for (TextDisplay piece : border) this.enlargeTextDisplay(piece, layout);
+   }
+
+   private List<TextDisplay> borderDisplays(Player player, String menuKey, MenuLayout layout) {
+      List<TextDisplay> displays = new ArrayList<>();
+      for (MenuLayout piece : layout.getPanelBorder()) displays.addAll(this.plugin.getTextDisplaysByKeys(player, menuKey, piece.key));
+      return displays;
+   }
+
    private void enlargeTextDisplay(TextDisplay textDisplay, MenuLayout layout) {
       onEntity(textDisplay, () -> enlargeTextDisplayOwned(textDisplay, layout));
    }
@@ -167,6 +183,10 @@ public class HoverEnlargeManager {
 
       if (layout != null && layout.isHoverEnlargeEnabled()) {
          float scaleValue = (float)layout.getHoverEnlargeScale();
+         if (layout.isPanelLayout()) {
+            textDisplay.setTransformation(TextDisplayGeometry.resize(oldTrans, scaleValue));
+            return;
+         }
          Transformation newTrans = new Transformation(
             oldTrans.getTranslation(),
             oldTrans.getLeftRotation(),
@@ -179,10 +199,16 @@ public class HoverEnlargeManager {
 
    private void resetTextDisplaySize(TextDisplay textDisplay) {
       if (textDisplay != null) {
+         List<TextDisplay> border = this.enlargedBorders.remove(textDisplay.getUniqueId());
+         if (border != null) border.forEach(this::resetTextDisplaySize);
          Vector3f originalScale = this.originalScales.remove(textDisplay.getUniqueId());
          if (originalScale != null) {
             onEntity(textDisplay, () -> {
             Transformation oldTrans = textDisplay.getTransformation();
+            if (textDisplay.getScoreboardTags().contains(TextDisplayHitBox.PANEL_HITBOX_TAG)) {
+               textDisplay.setTransformation(TextDisplayGeometry.resize(oldTrans, originalScale.z / oldTrans.getScale().z));
+               return;
+            }
             Transformation newTrans = new Transformation(oldTrans.getTranslation(), oldTrans.getLeftRotation(), originalScale, oldTrans.getRightRotation());
             textDisplay.setTransformation(newTrans);
             });
@@ -194,7 +220,23 @@ public class HoverEnlargeManager {
       this.originalScales.computeIfPresent(displayId, (id, scale) -> new Vector3f(scale).mul(ratio));
    }
 
+   private void applyPanelColors(Player player, TextDisplay display, MenuLayout layout, boolean hovered) {
+      Color background = layout.resolveBackgroundColor(player, hovered);
+      onEntity(display, () -> display.setBackgroundColor(background));
+      String menuKey = this.plugin.getCurrentPlayerMenu(player);
+      for (MenuLayout piece : layout.getPanelBorder()) {
+         Color line = piece.resolveBackgroundColor(player, hovered);
+         for (TextDisplay border : this.plugin.getTextDisplaysByKeys(player, menuKey, piece.key)) {
+            onEntity(border, () -> border.setBackgroundColor(line));
+         }
+      }
+   }
+
    private void applyTextStyle(Player player, TextDisplay display, MenuLayout layout, boolean hovered) {
+      if (layout.isPanelLayout()) {
+         this.applyPanelColors(player, display, layout, hovered);
+         return;
+      }
       if (player != null && display != null && layout != null && layout.hasAnyTextStyle()) {
          long generation = this.plugin.getMenuSessionGeneration(player);
          ScheduledTask previousTask = this.textStyleTasks.remove(display.getUniqueId());
@@ -414,6 +456,7 @@ public class HoverEnlargeManager {
 
       this.enlargedTextDisplays.clear();
       this.originalScales.clear();
+      this.enlargedBorders.clear();
       this.textStyleTasks.clear();
       this.originalCursorItems.clear();
       this.originalCursorScales.clear();
