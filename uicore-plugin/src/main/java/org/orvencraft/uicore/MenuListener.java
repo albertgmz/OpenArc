@@ -13,6 +13,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.vehicle.VehicleExitEvent;
 
 public class MenuListener implements Listener {
+   private static final java.util.List<String> PLUGIN_COMMANDS = java.util.List.of(
+      "uicore", "ui", "openarc", "uicore:uicore", "uicore:ui", "openarc:uicore", "openarc:ui", "openarc:openarc");
    private final UIcorePlugin plugin;
 
    public MenuListener(UIcorePlugin plugin) {
@@ -58,7 +60,7 @@ public class MenuListener implements Listener {
       if (UIcorePlugin.playerSit.containsKey(player)) {
          String message = event.getMessage().toLowerCase().trim();
          String command = message.startsWith("/") ? message.substring(1) : message;
-         if (!matchesCommandLabel(command, "uicore") && !matchesCommandLabel(command, "ui") && !matchesCommandLabel(command, "uicore:uicore") && !matchesCommandLabel(command, "uicore:ui")) {
+         if (!isPluginCommand(command)) {
             for (String allowed : UIcorePlugin.allowedCommands) {
                if (matchesCommandLabel(command, allowed)) {
                   return;
@@ -71,6 +73,10 @@ public class MenuListener implements Listener {
             event.setCancelled(true);
          }
       }
+   }
+
+   static boolean isPluginCommand(String command) {
+      return PLUGIN_COMMANDS.stream().anyMatch(label -> matchesCommandLabel(command, label));
    }
 
    private static boolean matchesCommandLabel(String command, String allowed) {

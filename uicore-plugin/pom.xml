@@ -79,7 +79,7 @@
     </dependencies>
 
     <build>
-        <finalName>UIcore-${project.version}</finalName>
+        <finalName>OpenArc-${project.version}</finalName>
         <resources>
             <resource>
                 <directory>src/main/resources</directory>

@@ -1,4 +1,5 @@
-name: UIcore
+name: OpenArc
+provides: [UIcore]
 main: org.orvencraft.uicore.UIcorePlugin
 version: ${project.version}
 api-version: '1.21'
@@ -8,7 +9,7 @@ authors: [wuhaoxian123, Orven]
 
 commands:
   uicore:
-    aliases: [ui]
+    aliases: [ui, openarc]
     description: Opens and manages UIcore menus.
     usage: /uicore <run|stop|reload|items|itemsstop|text|input|npc|slot|cutscene>
 permissions:

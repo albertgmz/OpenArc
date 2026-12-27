@@ -1,4 +1,6 @@
-# UIcore
+# OpenArc
+
+OpenArc is a fork of [UIcore](https://github.com/kekaop/UIcore) that adds colored panels with borders that react to the pointer, full-brightness displays, and a text cursor whose tip marks the click point. See [docs/OPENARC.md](docs/OPENARC.md) for the new fields. Credit goes to the same authors, **wuhaoxian123** and **Orven**, and the license is still [AGPL-3.0](LICENSE). Packages, permissions, and the `/uicore` command keep their names, so the UIcore documentation below still applies.
 
 > **Language:** English | [Русская версия](README_RU.md)
 
@@ -43,7 +45,7 @@ mvn clean package
 The build produces:
 
 - `uicore-api/target/uicore-api-1.1.0.jar`
-- `uicore-plugin/target/UIcore-1.1.0.jar`
+- `uicore-plugin/target/OpenArc-1.1.1.jar`
 - `uicore-example-extension/target/uicore-example-extension-1.1.0.jar`
 
 ## Add the API to a plugin
