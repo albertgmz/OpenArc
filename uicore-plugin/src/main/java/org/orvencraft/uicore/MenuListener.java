@@ -67,12 +67,17 @@ public class MenuListener implements Listener {
                }
             }
 
-            String prefix = this.plugin.getConfig().getString("messages.prefix", "&c[UIcore] ");
-            String blocked = this.plugin.getConfig().getString("messages.command_blocked", "&7This command is unavailable while a menu is active.");
-            player.sendMessage(ChatColor.translateAlternateColorCodes('&', prefix + blocked));
+            String blocked = blockedMessage(this.plugin.getConfig());
+            if (!blocked.isEmpty()) player.sendMessage(blocked);
             event.setCancelled(true);
          }
       }
+   }
+
+   static String blockedMessage(org.bukkit.configuration.ConfigurationSection config) {
+      String prefix = config.getString("messages.prefix", "&c[UIcore] ");
+      String blocked = config.getString("messages.command_blocked", "&7This command is unavailable while a menu is active.");
+      return blocked.isBlank() ? "" : ChatColor.translateAlternateColorCodes('&', prefix + blocked);
    }
 
    static boolean isPluginCommand(String command) {
