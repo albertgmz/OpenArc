@@ -1441,9 +1441,7 @@ public class UIcorePlugin extends JavaPlugin {
 
       if (snapshot.playerSeat != null) {
          this.playerMenuSeats.remove(player, snapshot.playerSeat);
-         if (Bukkit.isOwnedByCurrentRegion(snapshot.playerSeat) && snapshot.playerSeat.getPassengers().contains(player)) {
-            snapshot.playerSeat.removePassenger(player);
-         }
+         this.removeMenuEntity(snapshot.playerSeat);
       }
 
       this.sendCameraPacket(player, player);
@@ -1505,9 +1503,7 @@ public class UIcorePlugin extends JavaPlugin {
 
       if (snapshot.playerSeat != null) {
          this.playerMenuSeats.remove(player, snapshot.playerSeat);
-         if (Bukkit.isOwnedByCurrentRegion(snapshot.playerSeat) && snapshot.playerSeat.getPassengers().contains(player)) {
-            snapshot.playerSeat.removePassenger(player);
-         }
+         // Getting off a removed vehicle leaves the player on the spot; getting off a live one looks for free ground beside it.
          this.closeSessionStep(() -> this.removeMenuEntity(snapshot.playerSeat));
       }
 
@@ -2493,6 +2489,13 @@ public class UIcorePlugin extends JavaPlugin {
       setupCursor(var1, var2, null);
    }
 
+   /** False when opening would drop the player from a mount, the air or the water. Call it on the player's owner. */
+   public boolean canOpenMenu(Player player, String menuId) {
+      Section section = sectionManager.get(menuId);
+      return section == null || !section.keepsPlayerInPlace() || this.menuSessions.containsKey(player.getUniqueId())
+         || org.orvencraft.uicore.session.PlayerStance.canStayInPlace(player);
+   }
+
    private void setupCursor(Player var1, String var2, MenuSession preparedSession) {
        if (var1 == null) return;
        if (!Bukkit.isOwnedByCurrentRegion(var1)) {
@@ -2515,6 +2518,7 @@ public class UIcorePlugin extends JavaPlugin {
              return;
           }
           if (var3.permission != null && !var3.permission.isBlank() && !var1.hasPermission(var3.permission)) return;
+          if (!this.canOpenMenu(var1, var2)) return;
           Location relativeAnchor = playerLocations.getOrDefault(var1, var1.getLocation());
           Section var4 = org.orvencraft.uicore.section.PlayerLocationOverride.apply(var1, var3, relativeAnchor.clone().add(0, eyeLift(var1, var3), 0));
           if (cutsceneManager != null) {
@@ -2626,7 +2630,10 @@ public class UIcorePlugin extends JavaPlugin {
 
                if (!this.isActiveMenuTransition(var1, var2, menuTransitionToken)) return;
                playerLocations.putIfAbsent(var1, var1.getLocation());
-               Location var17 = new Location(var16, var15.cameraX, var15.cameraY - eyeLift(var1, var15), var15.cameraZ, var15.yaw, var15.pitch);
+               boolean inPlace = var15.keepsPlayerInPlace();
+               Location var17 = inPlace ? playerLocations.get(var1).clone()
+                  : new Location(var16, var15.cameraX, var15.cameraY - eyeLift(var1, var15), var15.cameraZ, var15.yaw, var15.pitch);
+               long settleTicks = inPlace ? 1L : 5L;
                 this.storeOriginalGameMode(var1);
                 foliaLib.scheduling().entitySpecificScheduler(var1).runDelayed(() -> {
                    if (this.isActiveMenuTransition(var1, var2, menuTransitionToken)) {
@@ -2636,7 +2643,8 @@ public class UIcorePlugin extends JavaPlugin {
                 foliaLib.scheduling().entitySpecificScheduler(var1).runDelayed(() -> {
                    if (!this.isActiveMenuTransition(var1, var2, menuTransitionToken)) return;
                    this.releasePlayerFromMenuCamera(var1, previousViewSnapshot);
-                   this.teleportMenuInternalAsync(var1, var17).whenComplete((teleported, error) ->
+                   (inPlace && this.isAtMenuCamera(var1, var17) ? java.util.concurrent.CompletableFuture.completedFuture(true)
+                      : this.teleportMenuInternalAsync(var1, var17)).whenComplete((teleported, error) ->
                       foliaLib.scheduling().entitySpecificScheduler(var1).run(() -> {
                          if (!this.isActiveMenuTransition(var1, var2, menuTransitionToken)) return;
                          if (error != null || !Boolean.TRUE.equals(teleported) || !this.isAtMenuCamera(var1, var17)) {
@@ -2693,7 +2701,8 @@ public class UIcorePlugin extends JavaPlugin {
                               .add(var9x.clone().multiply(cursorPosition.y()));
                             Location var15x = var6x.clone().add(var14x);
                             Map<String, MenuLayout> visibleLayouts = this.getLayoutsForPlayer(var1, var2, var15);
-                            Location seatLocation = MenuCameraGeometry.seatLocation(var6x).subtract(0, eyeLift(var1, var15), 0);
+                            Location seatLocation = inPlace ? MenuCameraGeometry.seatUnder(var17, var1.getWidth())
+                               : MenuCameraGeometry.seatLocation(var6x).subtract(0, eyeLift(var1, var15), 0);
                             if (!Bukkit.isOwnedByCurrentRegion(var6x) || !Bukkit.isOwnedByCurrentRegion(var15x)
                                || !Bukkit.isOwnedByCurrentRegion(seatLocation)) {
                                this.abortMenuTransition(var1, var2, menuTransitionToken, previousViewSnapshot, "camera or cursor falls outside the player's Folia region");
@@ -2835,9 +2844,9 @@ public class UIcorePlugin extends JavaPlugin {
                         } catch (RuntimeException exception) {
                            this.abortMenuTransition(var1, var2, menuTransitionToken, previousViewSnapshot, "renderer failed: " + exception.getMessage());
                         }
-                      }, null, 5L);
+                      }, null, settleTicks);
                       }, null));
-                }, null, 5L);
+                }, null, settleTicks);
             }
          }
       }
@@ -2945,7 +2954,7 @@ public class UIcorePlugin extends JavaPlugin {
          this.closeSessionStep(() -> this.restoreBlocks(player));
          if (this.schematicPreviewManager != null) this.closeSessionStep(() -> this.schematicPreviewManager.clear(player));
       } finally {
-         Location origin = session == null ? playerLocations.get(player) : session.originalLocation();
+         Location origin = session == null ? playerLocations.get(player) : playerLocations.getOrDefault(player, session.originalLocation());
          boolean playerRestored = true;
          if (session != null) { try { session.restore(player); } catch (RuntimeException exception) { playerRestored = false; this.getLogger().warning("Player restoration failed; recovery journal retained: " + exception.getMessage()); } }
          // Bukkit may keep ADVENTURE unchanged, so explicitly undo the client-only spectator mode.
@@ -2953,6 +2962,8 @@ public class UIcorePlugin extends JavaPlugin {
             new com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState(
                com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerChangeGameState.Reason.CHANGE_GAME_MODE,
                player.getGameMode().getValue())));
+         // The client resets its abilities with the game mode, so flight comes after it.
+         if (session != null) this.closeSessionStep(() -> session.restoreFlight(player));
          this.closeSessionStep(() -> player.removeMetadata("cursor_original_gamemode", this));
          this.clearPlayerSessionReferences(player);
            if (!playerRestored || player.isDead()) {
@@ -3028,6 +3039,7 @@ public class UIcorePlugin extends JavaPlugin {
       UUID id = player.getUniqueId();
       var journal = this.sessionJournal(player);
       PendingMenuOpen pending = new PendingMenuOpen(new MenuSession(player));
+      pending.snapshot.rememberFlight(player);
       if (pendingMenuOpens.putIfAbsent(id, pending) != null) return;
       try {
          sessionJournalWriter.execute(() -> {
@@ -3086,6 +3098,7 @@ public class UIcorePlugin extends JavaPlugin {
       try {
           MenuSession saved = MenuSession.load(journal, Bukkit::getWorld);
           saved.restore(player);
+          saved.restoreFlight(player);
           this.sendCameraPacket(player, player);
           Location origin = saved.originalLocation();
           if (player.isDead()) { this.respawnOrigins.put(playerId, origin); this.recoveringSessions.remove(playerId); return; }
@@ -3955,8 +3968,10 @@ public class UIcorePlugin extends JavaPlugin {
             double maxYaw = Math.abs(horizontalScale) < 1.0E-9 ? 0.0 : (maxXValue - cursorX) / horizontalScale;
             CursorRotationTracker rotationTracker = this.cursorRotationTrackers
                .computeIfAbsent(var1.getUniqueId(), ignored -> new CursorRotationTracker());
-            double var15 = rotationTracker.update(var2, var9.getYaw(), minYaw, maxYaw);
-            double var17 = var3 - var9.getPitch();
+            // A player who stays in place keeps facing their own way, not the way the camera is turned.
+            boolean inPlace = var30.keepsPlayerInPlace();
+            double var15 = rotationTracker.update(inPlace ? var2 + var30.playerYawOffset : var2, var9.getYaw(), minYaw, maxYaw);
+            double var17 = var3 - var9.getPitch() + (inPlace ? var30.playerPitchOffset : 0);
             double var19 = Math.max(minX, Math.min(maxXValue, var15 * horizontalScale + cursorX));
             double var21 = Math.max(minY, Math.min(maxYValue, var17 * maxY * var13 / 90.0 + cursorY));
 

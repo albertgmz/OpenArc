@@ -6,12 +6,20 @@ import org.bukkit.util.Vector;
 import org.orvencraft.uicore.position.DynamicPositionSpec.Position;
 
 public final class MenuCameraGeometry {
+   private static final double PIG_PASSENGER_HEIGHT = 0.86875;
+
    private MenuCameraGeometry() {}
 
    /** Keep the viewer's bounding box behind the camera, including at vertical camera pitches. */
    public static Location seatLocation(Location cameraBase) {
       double yaw = Math.toRadians(cameraBase.getYaw());
       return cameraBase.clone().add(new Vector(Math.sin(yaw), 0.0, -Math.cos(yaw)));
+   }
+
+   /** Where the pig used as a seat goes so that its rider keeps standing at the given feet location. */
+   public static Location seatUnder(Location feet, double playerWidth) {
+      // A player sits 0.6 blocks above their feet and is 0.6 wide, both multiplied by their scale.
+      return feet.clone().subtract(0, PIG_PASSENGER_HEIGHT - playerWidth, 0);
    }
 
    /** Match the client view: the camera entity's eyes plus its client-only edge pan. */

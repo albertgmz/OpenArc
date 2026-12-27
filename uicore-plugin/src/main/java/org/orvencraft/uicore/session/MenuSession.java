@@ -19,6 +19,7 @@ public final class MenuSession {
    private final boolean collidable;
    private final Location location;
    private final String originWorld;
+   private boolean allowFlight, flying;
    private volatile Stage stage = Stage.PREPARING;
 
    public MenuSession(Player player) {
@@ -44,6 +45,8 @@ public final class MenuSession {
       data.set("gamemode", gameMode.name());
       data.set("invisible", invisible);
       data.set("collidable", collidable);
+      data.set("allow-flight", allowFlight);
+      data.set("flying", flying);
       data.set("world", originWorld);
       data.set("x", location.getX()); data.set("y", location.getY()); data.set("z", location.getZ());
       data.set("yaw", location.getYaw()); data.set("pitch", location.getPitch());
@@ -70,8 +73,23 @@ public final class MenuSession {
             throw new IllegalArgumentException("Invalid camera orientation");
          Location location = new Location(worlds.apply(data.getString("world")), data.getDouble("x"), data.getDouble("y"), data.getDouble("z"),
             (float)data.getDouble("yaw"), (float)data.getDouble("pitch"));
-         return new MenuSession(GameMode.valueOf(data.getString("gamemode", "")), data.getBoolean("invisible"), data.getBoolean("collidable"), location);
+         MenuSession session = new MenuSession(GameMode.valueOf(data.getString("gamemode", "")), data.getBoolean("invisible"), data.getBoolean("collidable"), location);
+         session.allowFlight = data.getBoolean("allow-flight");
+         session.flying = data.getBoolean("flying");
+         return session;
       } catch (IllegalArgumentException exception) { throw new IOException("Invalid session journal fields", exception); }
+   }
+
+   /** The menu's game mode ends flight, so it has to be given back when the menu closes. */
+   public void rememberFlight(Player player) {
+      allowFlight = player.getAllowFlight();
+      flying = player.isFlying();
+   }
+
+   public void restoreFlight(Player player) {
+      if (!allowFlight) return;
+      player.setAllowFlight(true);
+      player.setFlying(flying);
    }
 
    public void prepare() { if (stage == Stage.ACTIVE) stage = Stage.PREPARING; }

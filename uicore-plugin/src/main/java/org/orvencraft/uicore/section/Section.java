@@ -215,6 +215,11 @@ public class Section {
       this.schematics = definition.schematics;
    }
 
+   /** A cutscene carries the player along with the camera; any other player menu leaves them where they are. */
+   public boolean keepsPlayerInPlace() {
+      return this.isPlayerRelative() && this.cutsceneId.isBlank();
+   }
+
    public boolean isPlayerRelative() {
       return this.positionType == MenuPositionType.PLAYER;
    }

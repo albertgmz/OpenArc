@@ -117,6 +117,7 @@ public final class UIcoreApiImpl implements UIcoreApi {
       if (player == null || !player.isOnline() || !this.hasMenu(menuId)) {
          return false;
       }
+      if (Bukkit.isOwnedByCurrentRegion(player) && !this.plugin.canOpenMenu(player, menuId)) return false;
 
       return this.runPlayerAction(player, () -> this.plugin.setupCursor(player, menuId));
    }
