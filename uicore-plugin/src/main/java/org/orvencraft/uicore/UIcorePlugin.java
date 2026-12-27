@@ -2449,10 +2449,10 @@ public class UIcorePlugin extends JavaPlugin {
       maxX = this.getConfig().getDouble("cursor-item.max-x");
       maxY = this.getConfig().getDouble("cursor-item.max-y");
       cursorMovementRangeEnabled = this.getConfig().getBoolean("cursor-item.movement-range.enabled", false);
-      cursorMovementRangeXMin = this.getConfig().getDouble("cursor-item.movement-range.x.min", -2.0);
-      cursorMovementRangeXMax = this.getConfig().getDouble("cursor-item.movement-range.x.max", 2.0);
-      cursorMovementRangeYMin = this.getConfig().getDouble("cursor-item.movement-range.y.min", -3.0);
-      cursorMovementRangeYMax = this.getConfig().getDouble("cursor-item.movement-range.y.max", 3.0);
+      cursorMovementRangeXMin = this.getConfig().getDouble("cursor-item.movement-range.x.min", -3.0);
+      cursorMovementRangeXMax = this.getConfig().getDouble("cursor-item.movement-range.x.max", 3.0);
+      cursorMovementRangeYMin = this.getConfig().getDouble("cursor-item.movement-range.y.min", -1.7);
+      cursorMovementRangeYMax = this.getConfig().getDouble("cursor-item.movement-range.y.max", 1.7);
       cursorDefaultPositionEnabled = this.getConfig().getBoolean("cursor-item.default-position.enabled", false);
       cursorDefaultPositionX = this.getConfig().getDouble("cursor-item.default-position.x", 0.0);
       cursorDefaultPositionY = this.getConfig().getDouble("cursor-item.default-position.y", 0.0);

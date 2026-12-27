@@ -80,8 +80,9 @@ cursor-item:
     y: 1.0
     z: 1.0
   # Rotation-to-world-space conversion range.
-  # With max-x: 2, 90 degrees of yaw equals 2 world blocks before sensitivity.
-  max-x: 2
+  # With max-x: 3, 90 degrees of yaw equals 3 world blocks before sensitivity.
+  # Keep max-x and max-y equal so that the cursor moves equally fast in every direction.
+  max-x: 3
   # With max-y: 3, 90 degrees of pitch equals 3 world blocks before sensitivity.
   max-y: 3
   # Base cursor offset on the menu plane.
@@ -112,14 +113,16 @@ cursor-item:
   # Y = vertical offset on the camera up vector.
   # Effective width  = x.max - x.min.
   # Effective height = y.max - y.min.
+  # The defaults reach the edges of a 16:9 screen with a field of view of 70 when the cursor plane
+  # (distance + z-offset) is 2.5 blocks away and the camera is at the menu's height (anchor: eyes).
   movement-range:
-    enabled: false
+    enabled: true
     x:
-      min: -2.0
-      max: 2.0
-    y:
       min: -3.0
       max: 3.0
+    y:
+      min: -1.7
+      max: 1.7
 
   # Initial cursor position when a menu opens.
   # If disabled, cursor-item.x/y are used.
