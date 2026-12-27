@@ -373,7 +373,8 @@ public class UIcorePlugin extends JavaPlugin {
             playerDisplays.getOrDefault(player, List.of()).forEach(display -> ids.add(display.getEntityId()));
             playerMenuItemDisplays.getOrDefault(player, List.of()).forEach(display -> ids.add(display.getEntityId()));
             Display cursorItem = playerItemDisplays.get(player);
-            if (cursorItem != null) ids.add(cursorItem.getEntityId());
+            // A cursor that the previous scene hid is not on the client, which still has to receive it.
+            if (cursorItem != null && player.canSee(cursorItem)) ids.add(cursorItem.getEntityId());
             clientView.beginFrames(ids);
          }
          showCursor(player, definition.policy().cursor());
@@ -440,6 +441,10 @@ public class UIcorePlugin extends JavaPlugin {
          if (closeMenu) stopCursor(player, true);
          else showCursor(player, true);
       }
+   }
+
+   private boolean opensWithoutCursor(Section section) {
+      return section.cutsceneAutoStart && cutsceneManager != null && cutsceneManager.hidesCursor(section.cutsceneId);
    }
 
    /** The client view keeps the displays it knows on screen, so it has to learn about the change too. */
@@ -1552,6 +1557,7 @@ public class UIcorePlugin extends JavaPlugin {
 
    private void removeMenuEntity(Entity entity) {
       if (entity == null) return;
+      this.entranceTargets.end(entity.getUniqueId());
       menuClientViews.values().forEach(view -> view.forget(entity.getEntityId()));
       if (!Bukkit.isOwnedByCurrentRegion(entity)) {
          org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, entity, () -> this.removeMenuEntity(entity));
@@ -1658,7 +1664,7 @@ public class UIcorePlugin extends JavaPlugin {
       this.showMenuDisplay(player, display, layout, display.getLocation().clone(), false);
    }
 
-   private void showMenuDisplay(Player player, Display display, MenuLayout layout, Location target, boolean stagedAtEntrance) {
+   private void showMenuDisplay(Player player, Display display, MenuLayout layout, Location destination, boolean stagedAtEntrance) {
       if (player == null || display == null || layout == null) {
          return;
       }
@@ -1671,12 +1677,14 @@ public class UIcorePlugin extends JavaPlugin {
          return;
       }
 
-      Vector offset = this.animationOffset(target, layout.getEntranceAnimationFrom(), layout.getEntranceAnimationDistance() * this.viewScale(player, layout));
-      Location entranceLocation = target.clone().add(offset);
+      Vector offset = this.animationOffset(destination, layout.getEntranceAnimationFrom(), layout.getEntranceAnimationDistance() * this.viewScale(player, layout));
+      Location entranceLocation = destination.clone().add(offset);
       if (!Bukkit.isOwnedByCurrentRegion(entranceLocation)) {
          this.showDisplayToPlayer(player, display);
          return;
       }
+      Location target = layout.getEntranceAnimationDistance() == 0 ? destination : this.entranceTargets.begin(display.getUniqueId(), destination);
+      Runnable arrived = () -> this.entranceTargets.end(display.getUniqueId());
       if (!stagedAtEntrance) moveMenuEntity(display, entranceLocation);
       AppearanceMotion appearance = this.stageEntrance(display, layout);
 
@@ -1689,14 +1697,16 @@ public class UIcorePlugin extends JavaPlugin {
             this.showDisplayToPlayer(player, display);
          } else if (duration <= 0) {
             moveMenuEntity(display, target);
+            arrived.run();
             this.showDisplayToPlayer(player, display);
          } else if (!"linear".equals(layout.getEntranceAnimationEasing())) {
-            this.animateDisplay(player, display, display.getLocation().clone(), target, duration, layout.getEntranceAnimationEasing(), tasks, null);
+            this.animateDisplay(player, display, display.getLocation().clone(), target, duration, layout.getEntranceAnimationEasing(), tasks, arrived);
          } else {
             this.setTeleportDurationSafe(display, duration);
             this.showDisplayToPlayer(player, display);
             ScheduledTask movement = foliaLib.scheduling().entitySpecificScheduler(display).runDelayed(() -> {
                if (display.isValid()) moveMenuEntity(display, target);
+               arrived.run();
             }, null, 1L);
             if (movement != null) tasks.computeIfAbsent(player, ignored -> new CopyOnWriteArrayList<>()).add(movement);
          }
@@ -2658,6 +2668,7 @@ public class UIcorePlugin extends JavaPlugin {
                if (var7.dragInput.equals("block-digging") || var4.dragInput.equals("block-digging")) this.sendCameraPacket(var1, playerSit.get(var1));
                this.rebuildMenuModules(var1, var2);
                this.runMenuAutoCommands(var1, var4);
+               this.showCursor(var1, !this.opensWithoutCursor(var4));
                this.startBoundCutscene(var1, var4);
                return;
             }
@@ -2739,7 +2750,6 @@ public class UIcorePlugin extends JavaPlugin {
 
                            this.currentPlayerMenus.put(var1, var2);
                            playingSound.add(var1.getName());
-                           if (MenuMusic.isSet(soundName)) var1.stopAllSounds();
                            final long soundGeneration = this.getMenuSessionGeneration(var1);
                            if (soundLoop) {
                               foliaLib.scheduling().entitySpecificScheduler(var1).runAtFixedRate(var1xx -> {
@@ -2861,7 +2871,7 @@ public class UIcorePlugin extends JavaPlugin {
                            Display var29 = cursorText.isBlank() ? this.spawnCursorItemDisplay(var1, var15x) : this.spawnTextCursor(var1, var15x);
                            this.scaleMenuDisplay(var29, (float)var15.viewScale);
                            this.playerItemDisplays.put(var1, var29);
-                           if (var15.cutsceneAutoStart && cutsceneManager != null && cutsceneManager.hidesCursor(var15.cutsceneId)) this.showCursor(var1, false);
+                           if (this.opensWithoutCursor(var15)) this.showCursor(var1, false);
                            this.resetCameraEdgePan(var1);
                            Pig var30 = this.spawnPlayerLocStand(var1, var6x);
                            var30.setRotation(var15.yaw, var15.pitch);
@@ -3541,6 +3551,7 @@ public class UIcorePlugin extends JavaPlugin {
       return null;
    }
 
+   private final EntranceTargets entranceTargets = new EntranceTargets();
    private final Set<String> pendingMenuElementSpawns = ConcurrentHashMap.newKeySet();
 
    private void forgetCutsceneDisplay(Player player, Entity display) {
@@ -4546,8 +4557,18 @@ public class UIcorePlugin extends JavaPlugin {
          this.rescaleElement(player, menuKey, layout, this.displayScale(player, layout, layouts));
          if (view != null) continue;
          Location location = this.toViewerLocation(player, section, layout, this.resolveLayoutPosition(player, menuKey, layout, layouts));
-         if (location != null) this.moveLayoutEntities(player, menuKey, layout.key, location);
+         if (location == null || !Bukkit.isOwnedByCurrentRegion(location)) continue;
+         for (Display display : this.elementDisplays(player, menuKey, layout)) {
+            if (display.isValid()) moveMenuEntity(display, this.entranceTargets.redirect(display.getUniqueId(), display.getLocation(), location));
+         }
       }
+   }
+
+   private List<Display> elementDisplays(Player player, String menuKey, MenuLayout layout) {
+      List<Display> displays = new ArrayList<>(this.getTextDisplaysByKeys(player, menuKey, layout.key));
+      ItemDisplay item = this.findTrackedItemDisplay(player, menuKey, layout.key);
+      if (item != null) displays.add(item);
+      return displays;
    }
 
    /** Returns the elements whose layer is new or has changed. */
@@ -4575,10 +4596,7 @@ public class UIcorePlugin extends JavaPlugin {
    }
 
    private void rescaleElement(Player player, String menuKey, MenuLayout layout, float scale) {
-      List<Display> displays = new ArrayList<>(this.getTextDisplaysByKeys(player, menuKey, layout.key));
-      ItemDisplay item = this.findTrackedItemDisplay(player, menuKey, layout.key);
-      if (item != null) displays.add(item);
-      for (Display display : displays) {
+      for (Display display : this.elementDisplays(player, menuKey, layout)) {
          org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, display, () -> {
             if (display.isValid()) this.scaleMenuDisplay(display, scale);
          });

@@ -23,7 +23,7 @@ camera-block-check:
 
 messages:
   prefix: "&f[&eUIcore&f] "
-  # Leave it empty to block the command without a message.
+  # Use "" to block the command without a message.
   command_blocked: "&cCommands are blocked while the menu camera is active!"
 
 security:
@@ -39,7 +39,7 @@ security:
   # Logs denied privileged actions without spamming normal servers.
   debug-denied-commands: false
 
-# Music while a menu is open. Closing the menu stops only this sound; leave the name empty for no music.
+# Music while a menu is open, in place of the music of the game. Closing the menu stops only this sound. Use "" for no music.
 sound:
   name: "music.menu"
   volume: 1

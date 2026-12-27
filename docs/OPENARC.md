@@ -62,7 +62,7 @@ A complete screen with tabs, cards, and a close button is in [demo_shop.yml](../
 
 ## Order
 
-An element with a smaller `z` is always in front, whatever its type and whenever it was added. With the same `z`, the later of two panels is on top; give a text or an item a smaller `z` than its panel. To keep the order on every client, the plugin places the elements behind a little farther away and enlarges them to match, so the menu looks the same.
+An element with a smaller `z` is always in front, whatever its type and whenever it was added. With the same `z`, the later of two panels is on top; give a text or an item a smaller `z` than its panel. Elements with `position-space: world` stay where they are in the world and are not part of this order. To keep the order on every client, the plugin places the elements behind a little farther away and enlarges them to match, so the menu looks the same.
 
 With ImmediatelyFast, a translucent panel that was added before the panel behind it does not show that panel through it. Add them from back to front, or use opaque colors.
 
@@ -129,6 +129,6 @@ New installations use `max-x: 3`, `max-y: 3`, and a `movement-range` that reache
 
 ## Messages, sound, and cutscenes
 
-- An empty `messages.command_blocked` in `config.yml` blocks commands during a menu without writing anything.
-- Closing a menu stops only the music in `sound.name`. With an empty name the menu plays and stops nothing.
+- `messages.command_blocked: ""` in `config.yml` blocks commands during a menu without writing anything.
+- The music in `sound.name` replaces the music of the game; closing the menu stops only that sound. With `sound.name: ""` the menu plays and stops nothing.
 - A cutscene with `policy.cursor: false` shows no cursor until it ends.

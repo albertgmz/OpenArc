@@ -21,9 +21,9 @@ class MenuMusicTest {
    }
 
    @Test
-   void repeatingStartsTheSameMusicAgainWithoutStoppingAnythingElse() {
+   void playingSilencesOnlyItselfAndTheMusicOfTheGame() {
       MenuMusic.play(player(), "music.menu", 1, 1);
-      assertEquals(List.of("stopSound music.menu", "playSound music.menu"), calls);
+      assertEquals(List.of("stopSound MUSIC", "stopSound music.menu", "playSound music.menu"), calls);
    }
 
    @ParameterizedTest
