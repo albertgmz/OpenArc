@@ -1021,9 +1021,19 @@ public class UIcorePlugin extends JavaPlugin {
          layouts = expanded;
          Map<String, MenuLayout> hierarchySnapshot = new LinkedHashMap<>(layouts);
          layouts.entrySet().removeIf(entry -> !ElementHierarchy.hasAncestors(entry.getKey(), hierarchySnapshot));
+         layouts = withPanelBorders(layouts);
       }
 
       return Collections.unmodifiableMap(layouts);
+   }
+
+   private static LinkedHashMap<String, MenuLayout> withPanelBorders(Map<String, MenuLayout> layouts) {
+      LinkedHashMap<String, MenuLayout> result = new LinkedHashMap<>();
+      for (Map.Entry<String, MenuLayout> entry : layouts.entrySet()) {
+         result.put(entry.getKey(), entry.getValue());
+         for (MenuLayout piece : entry.getValue().getPanelBorder()) result.put(piece.key, piece);
+      }
+      return result;
    }
 
    private void expandComponentLayout(Player player, String menuKey, Section section, String elementId,
@@ -1881,6 +1891,7 @@ public class UIcorePlugin extends JavaPlugin {
                            if (var13) {
                               float factor = (float)Math.max(0.05, 1.0 + wave * var7);
                               scale.mul(factor);
+                              translation.mul(factor);
                            }
                            float zoom = appliedDisplayZoom(var2);
                            translation.mul(zoom);
@@ -1888,6 +1899,8 @@ public class UIcorePlugin extends JavaPlugin {
 
                            if (var12) {
                                angle[0] = (float)(angle[0] + var5 * 0.05);
+                              new Quaternionf().rotationYXZ(var16 + angle[0], var17, var18)
+                                 .mul(new Quaternionf().rotationYXZ(var16, var17, var18).invert()).transform(translation);
                               var2.setTransformation(
                                  new Transformation(
                                     translation,
@@ -2738,7 +2751,7 @@ public class UIcorePlugin extends JavaPlugin {
                                     )
                                  );
                               }
-                              MenuDisplayStyle.applyText(var22, var19, Color.fromARGB(0, 0, 0, 0));
+                              MenuDisplayStyle.applyText(var22, var19, var19.resolveBackgroundColor(var1, false));
                                this.showMenuDisplay(var1, var22, var19);
                                this.applyMenuTextFloatingAnimation(var1, var22, var19);
                            }
@@ -3291,7 +3304,13 @@ public class UIcorePlugin extends JavaPlugin {
          return false;
       }
 
-      return this.refreshMenuElement(player, menuKey, elementId, replaceExisting, section, this.getLayoutsForPlayer(player, menuKey, section));
+      Map<String, MenuLayout> layouts = this.getLayoutsForPlayer(player, menuKey, section);
+      boolean refreshed = this.refreshMenuElement(player, menuKey, elementId, replaceExisting, section, layouts);
+      MenuLayout element = layouts.get(elementId);
+      if (element != null) {
+         for (MenuLayout piece : element.getPanelBorder()) this.refreshMenuElement(player, menuKey, piece.key, false, section, layouts);
+      }
+      return refreshed;
    }
 
    private boolean refreshMenuElement(
@@ -3357,7 +3376,7 @@ public class UIcorePlugin extends JavaPlugin {
       List<TextDisplay> textDisplays = this.playerDisplays.get(player);
       if (textDisplays != null) {
          for (TextDisplay display : new ArrayList<>(textDisplays)) {
-            if (display != null && textName.equals(this.trackedMenuEntityName(player, display))) {
+            if (display != null && isPartOfElement(this.trackedMenuEntityName(player, display), textName)) {
                textDisplays.remove(display);
                this.forgetCutsceneDisplay(player, display);
                this.removeMenuEntity(display);
@@ -3379,6 +3398,11 @@ public class UIcorePlugin extends JavaPlugin {
          }
       }
       return removed;
+   }
+
+   /** Border pieces are rendered as separate displays but live and die with their panel. */
+   private static boolean isPartOfElement(String displayName, String elementName) {
+      return displayName != null && (displayName.equals(elementName) || displayName.startsWith(elementName + MenuLayout.BORDER_KEY));
    }
 
    private TextDisplay findTrackedTextDisplay(Player player, String menuKey, String elementId) {
@@ -3448,6 +3472,7 @@ public class UIcorePlugin extends JavaPlugin {
 
       try {
       net.kyori.adventure.text.Component rendered = textMissing && !layout.isItemLayout() ? layout.renderStyledComponent(player, false, false) : null;
+      Color background = layout.resolveBackgroundColor(player, false);
       ItemStack stack = itemMissing ? this.createMenuItemStack(player, menuKey, layout) : null;
       boolean glow = itemMissing && layout.resolveItemGlow(player);
       boolean visibleByDefault = !this.isMenuHiddenFromOtherPlayers(player);
@@ -3492,7 +3517,7 @@ public class UIcorePlugin extends JavaPlugin {
                   text.setText(layout.getHitboxText()); text.addScoreboardTag(TextDisplayHitBox.ITEM_HITBOX_TAG);
                } else {
                   text.text(rendered);
-                  MenuDisplayStyle.applyText(text, layout, Color.fromARGB(0, 0, 0, 0));
+                  MenuDisplayStyle.applyText(text, layout, background);
                   if (layout.isTypewriterEnabled()) textDisplayManager.getTypewriterEffect().applyEffect(text, rendered,
                      layout.getTypewriterSpeed(), layout.getTypewriterStartDelay(), layout.getTypewriterCursorChar());
                }
@@ -3587,7 +3612,7 @@ public class UIcorePlugin extends JavaPlugin {
          display.text(layout.renderStyledComponent(player, false, false));
       }
 
-      MenuDisplayStyle.applyText(display, layout, Color.fromARGB(0, 0, 0, 0));
+      MenuDisplayStyle.applyText(display, layout, layout.resolveBackgroundColor(player, false));
       this.showMenuDisplay(player, display, layout);
       this.applyMenuTextFloatingAnimation(player, display, layout);
       return display;
@@ -3595,8 +3620,9 @@ public class UIcorePlugin extends JavaPlugin {
 
    private void updateMenuTextDisplay(Player player, TextDisplay display, Location location, MenuLayout layout, float zoom) {
       long generation = this.getMenuSessionGeneration(player);
-      boolean hovered = this.hoverEnlargeManager != null && this.hoverEnlargeManager.isCurrentHovered(player, layout);
+      boolean hovered = this.hoverEnlargeManager != null && this.hoverEnlargeManager.isCurrentHovered(player, layout.panelOwner());
       net.kyori.adventure.text.Component rendered = layout.renderStyledComponent(player, hovered, false);
+      Color background = layout.resolveBackgroundColor(player, hovered);
       CutsceneView view = this.cutsceneViews.get(player.getUniqueId());
       if (view != null) view.dirty = true;
       org.orvencraft.uicore.scheduler.CleanupTasks.entity(this, display, () -> {
@@ -3609,6 +3635,7 @@ public class UIcorePlugin extends JavaPlugin {
          if ((!layout.isTypewriterEnabled() || !textDisplayManager.getTypewriterEffect().isRunning(display)) && !Objects.equals(display.text(), rendered)) {
             display.text(rendered);
          }
+         if (!background.equals(display.getBackgroundColor())) display.setBackgroundColor(background);
          if (current != null) current.hitboxes.put(display, TextDisplayHitBox.snapshot(display));
       });
    }
@@ -4194,7 +4221,8 @@ public class UIcorePlugin extends JavaPlugin {
       return zoom.config.project(position, origin, zoom.scale);
    }
 
-   private DynamicPositionSpec.Position localLayoutPosition(Player player, String menuKey, MenuLayout layout) {
+   private DynamicPositionSpec.Position localLayoutPosition(Player player, String menuKey, MenuLayout element) {
+      MenuLayout layout = element.panelOwner();
       DynamicPositionSpec.Position dragged = draggedPosition(player, layout.key);
       if (dragged != null) return dragged;
       DynamicPositionSpec spec = layout.getDynamicPositionSpec();
@@ -4275,8 +4303,9 @@ public class UIcorePlugin extends JavaPlugin {
       CutsceneView view = cutsceneViews.get(player.getUniqueId());
       for (MenuLayout layout : layouts.values()) {
          if (layout.interaction().group()) continue;
-         boolean moving = layout.getDynamicPositionSpec().isDynamic() || !layout.interaction().parent().isEmpty()
-            || hasDraggedPosition(player, layout.key);
+         MenuLayout owner = layout.panelOwner();
+         boolean moving = owner.getDynamicPositionSpec().isDynamic() || !layout.interaction().parent().isEmpty()
+            || hasDraggedPosition(player, owner.key);
          if (!moving) continue;
          if (view != null) { view.dirty = true; continue; }
          Location location = toLayoutWorldLocation(section, layout, resolveLayoutPosition(player, menuKey, layout, layouts));
@@ -4539,7 +4568,7 @@ public class UIcorePlugin extends JavaPlugin {
                      )
                   );
                }
-               MenuDisplayStyle.applyText(var17, var14, Color.fromARGB(0, 0, 0, 0));
+               MenuDisplayStyle.applyText(var17, var14, var14.resolveBackgroundColor(var1, false));
                 this.showMenuDisplay(var1, var17, var14);
                 this.applyMenuTextFloatingAnimation(var1, var17, var14);
             }

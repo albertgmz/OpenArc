@@ -22,12 +22,16 @@ import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import me.clip.placeholderapi.PlaceholderAPI;
 import org.bukkit.ChatColor;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
 public class MenuLayout {
+   public static final String BORDER_KEY = "#border-";
+   private static final List<String> BORDER_INHERITED = List.of(
+      "parent", "position-space", "brightness", "entrance-animation", "open-animation", "floating-animation", "animation");
    public final String key;
    public String name;
    private final List<String> command;
@@ -102,6 +106,9 @@ public class MenuLayout {
    private List<String> permissionDeniedCommands = Collections.emptyList();
    private String type = "text";
    private int brightness = 15;
+   private PanelStyle panelStyle;
+   private MenuLayout panelOwner = this;
+   private List<MenuLayout> panelBorder = List.of();
    private String itemMaterial = "DIAMOND";
    private int itemCustomModelData = 0;
    private double itemScale = 0.5;
@@ -166,7 +173,8 @@ public class MenuLayout {
       TextStyleConfig style,
       String material,
       Integer customModelData,
-      Boolean glow
+      Boolean glow,
+      Color color
    ) {}
 
    public MenuLayout(
@@ -260,6 +268,29 @@ public class MenuLayout {
       return "player-avatar".equalsIgnoreCase(this.type)
          || "player-head".equalsIgnoreCase(this.type)
          || "avatar".equalsIgnoreCase(this.type);
+   }
+
+   public boolean isPanelLayout() {
+      return this.panelStyle != null;
+   }
+
+   public PanelStyle getPanelStyle() {
+      return this.panelStyle;
+   }
+
+   public List<MenuLayout> getPanelBorder() {
+      return this.panelBorder;
+   }
+
+   /** The panel that a border piece belongs to; any other element owns itself. */
+   public MenuLayout panelOwner() {
+      return this.panelOwner;
+   }
+
+   public Color resolveBackgroundColor(Player player, boolean hovered) {
+      if (!this.isPanelLayout()) return PanelStyle.TRANSPARENT;
+      ElementStateVariant variant = this.resolveElementStateVariant(player);
+      return variant != null && variant.color() != null ? variant.color() : this.panelStyle.color();
    }
 
    public int getBrightness() {
@@ -435,7 +466,7 @@ public class MenuLayout {
    }
 
    public boolean isTypewriterEnabled() {
-      return this.typewriterEnabled;
+      return this.typewriterEnabled && !this.isPanelLayout();
    }
 
    public int getTypewriterSpeed() {
@@ -706,6 +737,7 @@ public class MenuLayout {
    }
 
    public net.kyori.adventure.text.Component renderStyledComponent(Player player, String text, boolean hovered, boolean pressed, String colorOverride) {
+      if (this.isPanelLayout()) return net.kyori.adventure.text.Component.space();
       return this.resolveTextStyle(player, hovered, pressed).renderComponent(text == null ? "" : text, colorOverride,
          source -> UIcorePlugin.renderDisplayComponent(player, this.ownerMenuKey, this.key, source));
    }
@@ -722,6 +754,7 @@ public class MenuLayout {
       }
       this.type = var1.getString("type", "text");
       this.brightness = Math.max(0, Math.min(15, var1.getInt("brightness", 15)));
+      if ("panel".equalsIgnoreCase(this.type)) this.loadPanel(var1);
       ConfigurationSection states = var1.getConfigurationSection("states");
       if (states != null) {
          Map<String, ElementStateVariant> variants = new LinkedHashMap<>();
@@ -736,7 +769,8 @@ public class MenuLayout {
                TextStyleConfig.from(variant.getConfigurationSection("style")),
                variant.contains("material") ? variant.getString("material", "") : null,
                variant.contains("custom-model-data") ? Math.max(0, variant.getInt("custom-model-data")) : null,
-               variant.contains("glow") ? variant.getBoolean("glow") : null
+               variant.contains("glow") ? variant.getBoolean("glow") : null,
+               this.isPanelLayout() && variant.contains("color") ? PanelStyle.color(variant, "color", this.ownerMenuKey + ":" + this.key + ".states." + state) : null
             ));
          }
          if (variants.isEmpty()) {
@@ -1045,6 +1079,39 @@ public class MenuLayout {
             this.applyAnimationType(String.valueOf(animationValue), true, 1.0, 0.25, "y");
          }
       }
+   }
+
+   private void loadPanel(ConfigurationSection config) {
+      String path = this.ownerMenuKey + ":" + this.key;
+      this.applyPanelStyle(PanelStyle.from(config, path));
+      List<MenuLayout> border = new ArrayList<>();
+      for (PanelStyle style : this.panelStyle.border(config, path)) {
+         border.add(this.createBorderPiece(this.key + BORDER_KEY + border.size(), style, config));
+      }
+      this.panelBorder = List.copyOf(border);
+   }
+
+   private MenuLayout createBorderPiece(String pieceKey, PanelStyle style, ConfigurationSection config) {
+      YamlConfiguration source = new YamlConfiguration();
+      for (String inherited : BORDER_INHERITED) {
+         source.set(inherited, config.get(inherited));
+      }
+      source.set("pointer-events", false);
+      MenuLayout piece = new MenuLayout(pieceKey, "", List.of(), false, this.x, this.y, this.z, false, false, null, false, List.of(),
+         this.tiltX, this.tiltY, this.tiltZ, "", false, "");
+      piece.setOwnerMenuKey(this.ownerMenuKey);
+      piece.loadConfig(source);
+      piece.applyPanelStyle(style);
+      piece.panelOwner = this;
+      return piece;
+   }
+
+   private void applyPanelStyle(PanelStyle style) {
+      this.panelStyle = style;
+      this.customHitboxConfigured = true;
+      this.hitboxWidth = style.width();
+      this.hitboxHeight = style.height();
+      this.hitboxDepth = 0.05;
    }
 
    private static String getStringWithBooleanKeyFallback(ConfigurationSection section, String key, String booleanKey, String fallback) {

@@ -173,7 +173,9 @@ public final class UIcoreApiImpl implements UIcoreApi {
 
    public List<String> getElementIds(Player player, String menuId) {
       Section section = UIcorePlugin.sectionManager.get(menuId);
-      return section == null ? List.of() : new ArrayList<>(this.plugin.getLayoutsForPlayer(player, menuId, section).keySet());
+      return section == null ? List.of() : this.plugin.getLayoutsForPlayer(player, menuId, section).entrySet().stream()
+         .filter(entry -> entry.getValue().panelOwner() == entry.getValue()).map(Map.Entry::getKey)
+         .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
    }
 
    public Optional<MenuElementSnapshot> getElement(String menuId, String elementId) {

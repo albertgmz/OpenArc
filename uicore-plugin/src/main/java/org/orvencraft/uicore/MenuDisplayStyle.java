@@ -21,6 +21,11 @@ final class MenuDisplayStyle {
    static void applyText(TextDisplay display, MenuLayout layout, Color background) {
       brighten(display, layout.getBrightness());
       display.setBackgroundColor(background);
+      if (layout.isPanelLayout()) {
+         display.addScoreboardTag(TextDisplayHitBox.PANEL_HITBOX_TAG);
+         display.setTransformation(TextDisplayGeometry.panel(layout.getPanelStyle(), layout.tiltX, layout.tiltY, layout.tiltZ));
+         return;
+      }
       Transformation previous = display.getTransformation();
       display.setTransformation(new Transformation(
          previous.getTranslation(),

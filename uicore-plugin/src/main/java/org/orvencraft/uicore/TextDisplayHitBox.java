@@ -16,25 +16,34 @@ public final class TextDisplayHitBox {
    private static final float LOCAL_WIDTH_PER_CHAR = 0.12F;
    private static final String HITBOX_TAG_PREFIX = "uicore_hitbox:";
    static final String ITEM_HITBOX_TAG = "uicore_item_hitbox";
+   static final String PANEL_HITBOX_TAG = "uicore_panel_hitbox";
 
    /** Read on the display's owner, then use the immutable geometry on the viewer's owner. */
    public static Snapshot snapshot(TextDisplay display) {
       float[] custom = readCustomHitbox(display);
       String text = display.getText() == null ? "" : display.getText().replaceAll("§[0-9a-fk-orA-FK-OR]", "");
       Transformation tr = display.getTransformation();
+      if (custom != null && display.getScoreboardTags().contains(PANEL_HITBOX_TAG)) return panelSnapshot(custom, tr);
       Matrix4f inverse = new Matrix4f().translate(tr.getTranslation()).rotate(tr.getLeftRotation())
          .scale(tr.getScale()).rotate(tr.getRightRotation()).invert();
       return new Snapshot(custom == null ? Math.max(.1f, text.length() * LOCAL_WIDTH_PER_CHAR) : custom[0],
          custom == null ? LOCAL_HEIGHT : custom[1], custom == null ? .05f : custom[2],
-         display.getScoreboardTags().contains(ITEM_HITBOX_TAG), inverse);
+         display.getScoreboardTags().contains(ITEM_HITBOX_TAG), .05, inverse);
+   }
+
+   /** Panel hitboxes are in blocks around the drawn background, not in the stretched units of its text. */
+   private static Snapshot panelSnapshot(float[] size, Transformation tr) {
+      Matrix4f inverse = new Matrix4f().translate(TextDisplayGeometry.backgroundCenter(tr)).rotate(tr.getLeftRotation())
+         .scale(tr.getScale().z).invert();
+      return new Snapshot(size[0], size[1], size[2], true, 0, inverse);
    }
 
    public static final class Snapshot {
-      private final double width, height, depth;
+      private final double width, height, depth, margin;
       private final boolean centered;
       private final Matrix4f inverse;
-      private Snapshot(double width, double height, double depth, boolean centered, Matrix4f inverse) {
-         this.width = width; this.height = height; this.depth = depth; this.centered = centered; this.inverse = new Matrix4f(inverse);
+      private Snapshot(double width, double height, double depth, boolean centered, double margin, Matrix4f inverse) {
+         this.margin = margin; this.width = width; this.height = height; this.depth = depth; this.centered = centered; this.inverse = new Matrix4f(inverse);
       }
       public java.util.List<Vector> outline() {
          var result = new java.util.ArrayList<Vector>();
@@ -43,8 +52,8 @@ public final class TextDisplayHitBox {
          for (int i = 0; i <= 8; i++) {
             double f = i / 8.0;
             for (int side = 0; side < 4; side++) {
-               double x = side < 2 ? (f - .5) * (width + .1) : (side == 2 ? -.5 : .5) * (width + .1);
-               double y = side < 2 ? (side == 0 ? low - .05 : high + .05) : low - .05 + f * (high - low + .1);
+               double x = side < 2 ? (f - .5) * (width + 2 * margin) : (side == 2 ? -.5 : .5) * (width + 2 * margin);
+               double y = side < 2 ? (side == 0 ? low - margin : high + margin) : low - margin + f * (high - low + 2 * margin);
                Vector4f point = transform.transform(new Vector4f((float)x, (float)y, 0, 1));
                result.add(new Vector(point.x, point.y, point.z));
             }
@@ -53,8 +62,8 @@ public final class TextDisplayHitBox {
       }
       public boolean contains(Vector menuLocalDelta) {
          Vector4f point = inverse.transform(new Vector4f((float)menuLocalDelta.getX(), (float)menuLocalDelta.getY(), (float)menuLocalDelta.getZ(), 1));
-         return Math.abs(point.x) <= width / 2 + .05 && Math.abs(point.z) <= depth / 2 + .05
-            && isWithinHeight(point.y, height, .05, centered);
+         return Math.abs(point.x) <= width / 2 + margin && Math.abs(point.z) <= depth / 2 + margin
+            && isWithinHeight(point.y, height, margin, centered);
       }
 
       public boolean intersectsRay(Vector origin, Vector cursor) {
@@ -62,9 +71,9 @@ public final class TextDisplayHitBox {
          if (direction.lengthSquared() < 1e-12) return false;
          Vector3f localOrigin = inverse.transformPosition(new Vector3f((float)origin.getX(), (float)origin.getY(), (float)origin.getZ()));
          Vector3f localDirection = inverse.transformDirection(new Vector3f((float)direction.getX(), (float)direction.getY(), (float)direction.getZ()));
-         float halfWidth = (float)(width / 2 + .05), halfDepth = (float)(depth / 2 + .05);
-         float low = (float)(centered ? -height / 2 - .05 : -.05);
-         float high = (float)(centered ? height / 2 + .05 : height + .05);
+         float halfWidth = (float)(width / 2 + margin), halfDepth = (float)(depth / 2 + margin);
+         float low = (float)(centered ? -height / 2 - margin : -margin);
+         float high = (float)(centered ? height / 2 + margin : height + margin);
          return Intersectionf.intersectRayAab(localOrigin.x, localOrigin.y, localOrigin.z,
             localDirection.x, localDirection.y, localDirection.z, -halfWidth, low, -halfDepth,
             halfWidth, high, halfDepth, new Vector2f());
