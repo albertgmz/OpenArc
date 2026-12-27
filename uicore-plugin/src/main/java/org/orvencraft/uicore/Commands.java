@@ -102,8 +102,13 @@ public class Commands implements TabExecutor {
       return target;
    }
 
+   static boolean mayClose(CommandSender sender, String[] args) {
+      boolean own = args.length < 2 || args[1].equalsIgnoreCase(sender.getName());
+      return sender.hasPermission("uicore.stop") || own && sender.hasPermission("uicore.close");
+   }
+
    private boolean closeMenu(CommandSender sender, String[] args) {
-      if (!sender.hasPermission("uicore.stop") && !sender.hasPermission("uicore.close")) {
+      if (!mayClose(sender, args)) {
          noPermission(sender);
          return true;
       }
