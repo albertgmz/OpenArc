@@ -1,10 +1,12 @@
 package org.orvencraft.uicore.api;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.orvencraft.uicore.api.model.UiElementModel;
+import org.bukkit.inventory.ItemStack;
 
 public final class MenuElementSpec {
    private final String id;
@@ -44,6 +46,13 @@ public final class MenuElementSpec {
 
       public Builder type(String type) {
          this.model = this.model.with("type", type);
+         return this;
+      }
+
+      /** Shows the whole stack: its components, enchantment glint, potion color and model. */
+      public Builder item(ItemStack item) {
+         if (item == null || item.isEmpty()) throw new IllegalArgumentException("Item is empty");
+         this.model = this.model.with("type", "item").with("item-data", Base64.getEncoder().encodeToString(item.serializeAsBytes()));
          return this;
       }
 

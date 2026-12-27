@@ -3761,6 +3761,12 @@ public class UIcorePlugin extends JavaPlugin {
    }
 
    private ItemStack createMenuItemStack(Player player, String menuKey, MenuLayout layout) {
+      try {
+         ItemStack stored = layout.resolveItemStack(player);
+         if (stored != null) return stored;
+      } catch (RuntimeException exception) {
+         this.getLogger().warning("Invalid item-data for menu layout " + menuKey + ":" + layout.key + ": " + exception.getMessage());
+      }
       PlayerProfile avatarProfile = layout.isPlayerAvatarLayout()
          ? this.resolveAvatarProfile(player, layout.getAvatarPlayer(), menuKey, layout.key)
          : null;

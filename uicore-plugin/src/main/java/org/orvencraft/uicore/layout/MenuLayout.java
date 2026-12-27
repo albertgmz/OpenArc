@@ -9,6 +9,7 @@ import org.orvencraft.uicore.position.DynamicPositionSpec;
 import org.orvencraft.uicore.style.TextStyleConfig;
 import org.orvencraft.uicore.util.CommandUtils;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +29,7 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay.TextAlignment;
+import org.bukkit.inventory.ItemStack;
 
 public class MenuLayout {
    public static final String BORDER_KEY = "#border-";
@@ -117,6 +119,8 @@ public class MenuLayout {
    private MenuLayout panelOwner = this;
    private List<MenuLayout> panelBorder = List.of();
    private String itemMaterial = "DIAMOND";
+   private byte[] itemData;
+   private volatile ItemStack itemStack;
    private int itemCustomModelData = 0;
    private double itemScale = 0.5;
    private boolean itemGlow = false;
@@ -323,6 +327,37 @@ public class MenuLayout {
 
    public String getItemMaterial() {
       return this.itemMaterial;
+   }
+
+   public byte[] getItemData() {
+      return this.itemData;
+   }
+
+   /** A copy of the stack in item-data; null without one, or while the current state sets its own material. */
+   public ItemStack resolveItemStack(Player player) {
+      ElementStateVariant variant = this.resolveElementStateVariant(player);
+      if (this.itemData == null || variant != null && variant.material() != null) return null;
+      if (this.itemStack == null) this.itemStack = this.readItemData();
+      return this.itemStack.clone();
+   }
+
+   private ItemStack readItemData() {
+      try {
+         return ItemStack.deserializeBytes(this.itemData);
+      } catch (RuntimeException exception) {
+         // From now on the material is shown, so the problem is reported once and not on every refresh.
+         this.itemData = null;
+         throw exception;
+      }
+   }
+
+   private void loadItemData(ConfigurationSection config) {
+      if (!config.contains("item-data")) return;
+      try {
+         this.itemData = Base64.getDecoder().decode(config.getString("item-data", ""));
+      } catch (IllegalArgumentException exception) {
+         throw new IllegalArgumentException(this.fieldPath("item-data") + " must be a serialized item in Base64", exception);
+      }
    }
 
    public String resolveItemMaterial(Player player) {
@@ -1024,6 +1059,7 @@ public class MenuLayout {
          this.itemMaterial = this.isPlayerAvatarLayout()
             ? "PLAYER_HEAD"
             : var1.getString("material", itemSection != null ? itemSection.getString("material", "DIAMOND") : "DIAMOND");
+         this.loadItemData(var1);
          this.itemCustomModelData = Math.max(0, var1.getInt("custom-model-data", itemSection != null ? itemSection.getInt("custom-model-data", 0) : 0));
          this.itemScale = Math.max(0.01, var1.getDouble("scale", itemSection != null ? itemSection.getDouble("scale", 0.5) : 0.5));
          this.itemGlow = var1.getBoolean("glow", itemSection != null && itemSection.getBoolean("glow", false));
